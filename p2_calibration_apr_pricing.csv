@@ -1,0 +1,25 @@
+Dataset,Model,Calibration,ROC_AUC,PR_AUC,Brier,ECE,Bal_Acc,Def_F1,Mean_Good_APR_%,Mean_APR_Overcharge_pp,Good_Rationed_Over24%,ThinGood_Rationed_Over24%
+HomeCredit,Logistic Regression,Raw,0.7436,0.2229,0.2051,0.3459,0.6486,0.2921,82.13,63.57,96.04,99.66
+HomeCredit,Logistic Regression,Platt,0.7436,0.2229,0.0688,0.0029,0.6486,0.2921,18.57,0.01,13.54,9.13
+HomeCredit,Logistic Regression,Isotonic,0.7429,0.2145,0.0688,0.0007,0.6486,0.2921,18.56,0.0,14.27,9.9
+HomeCredit,Random Forest,Raw,0.7412,0.2191,0.1476,0.264,0.6543,0.29,60.51,41.94,93.95,98.93
+HomeCredit,Random Forest,Platt,0.7412,0.2191,0.069,0.0025,0.6543,0.29,18.56,-0.01,14.58,22.31
+HomeCredit,Random Forest,Isotonic,0.7408,0.212,0.069,0.0031,0.6543,0.29,18.57,0.0,14.92,22.91
+HomeCredit,XGBoost (Weighted),Raw,0.7565,0.2457,0.1902,0.3225,0.6611,0.3066,77.1,58.55,92.27,98.73
+HomeCredit,XGBoost (Weighted),Platt,0.7565,0.2457,0.0678,0.0024,0.6611,0.3066,18.53,-0.02,14.55,18.96
+HomeCredit,XGBoost (Weighted),Isotonic,0.7562,0.2351,0.0678,0.0022,0.6611,0.3066,18.55,0.0,13.31,17.18
+HomeCredit,LightGBM (Weighted),Raw,0.7563,0.2461,0.191,0.3237,0.6619,0.3064,77.5,58.96,91.98,98.71
+HomeCredit,LightGBM (Weighted),Platt,0.7563,0.2461,0.0678,0.003,0.6619,0.3064,18.53,-0.01,14.71,18.91
+HomeCredit,LightGBM (Weighted),Isotonic,0.7558,0.2379,0.0678,0.0023,0.6619,0.3064,18.54,0.0,13.49,17.12
+TaiwanCredit,Logistic Regression,Raw,0.7107,0.4926,0.2081,0.232,0.6803,0.4998,80.32,45.66,96.64,
+TaiwanCredit,Logistic Regression,Platt,0.7107,0.4926,0.1472,0.0469,0.6803,0.4998,33.74,-0.91,67.71,
+TaiwanCredit,Logistic Regression,Isotonic,0.7119,0.4722,0.1437,0.0131,0.6803,0.4998,34.65,0.0,36.87,
+TaiwanCredit,Random Forest,Raw,0.7734,0.5514,0.1619,0.1517,0.7124,0.5434,59.92,25.55,89.39,
+TaiwanCredit,Random Forest,Platt,0.7734,0.5514,0.1361,0.0098,0.7124,0.5434,34.04,-0.32,50.05,
+TaiwanCredit,Random Forest,Isotonic,0.7723,0.5315,0.1365,0.0159,0.7124,0.5434,34.37,0.0,46.12,
+TaiwanCredit,XGBoost (Weighted),Raw,0.773,0.5489,0.1743,0.1774,0.6955,0.5256,65.62,30.89,86.03,
+TaiwanCredit,XGBoost (Weighted),Platt,0.773,0.5489,0.1366,0.0109,0.6955,0.5256,34.28,-0.45,52.24,
+TaiwanCredit,XGBoost (Weighted),Isotonic,0.771,0.5286,0.1375,0.0123,0.6955,0.5256,34.73,0.0,50.61,
+TaiwanCredit,LightGBM (Weighted),Raw,0.7725,0.5498,0.176,0.1827,0.7068,0.5369,66.54,31.76,87.7,
+TaiwanCredit,LightGBM (Weighted),Platt,0.7725,0.5498,0.1366,0.0145,0.7068,0.5369,34.2,-0.57,52.77,
+TaiwanCredit,LightGBM (Weighted),Isotonic,0.7709,0.5298,0.1373,0.0149,0.7068,0.5369,34.77,0.0,47.46,

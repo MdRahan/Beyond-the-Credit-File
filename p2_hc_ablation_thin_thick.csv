@@ -1,0 +1,13 @@
+Feature_Set,Subgroup,N_Test,ROC_AUC,PR_AUC,Brier_Platt,Good_Rationed_Over24%
+Conventional_Only,Overall,61503,0.7225,0.2074,0.0696,14.55
+Conventional_Only,ThinFile_2PlusMiss,7494,0.6677,0.1971,0.085,21.43
+Conventional_Only,ThickFile_0Miss,21958,0.7463,0.222,0.0619,12.41
+NonBureau_NoGender,Overall,61503,0.6898,0.1753,0.0711,12.17
+NonBureau_NoGender,ThinFile_2PlusMiss,7494,0.7091,0.2458,0.083,15.34
+NonBureau_NoGender,ThickFile_0Miss,21958,0.6817,0.1476,0.0649,11.99
+Combined_WithGender,Overall,61503,0.7572,0.2463,0.0678,14.71
+Combined_WithGender,ThinFile_2PlusMiss,7494,0.7377,0.2831,0.0809,19.15
+Combined_WithGender,ThickFile_0Miss,21958,0.7671,0.2413,0.061,13.08
+Combined_NoGender,Overall,61503,0.7565,0.2457,0.0678,14.55
+Combined_NoGender,ThinFile_2PlusMiss,7494,0.7304,0.2783,0.0813,18.96
+Combined_NoGender,ThickFile_0Miss,21958,0.7687,0.2442,0.0609,12.74

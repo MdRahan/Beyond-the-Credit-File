@@ -1,0 +1,11 @@
+Dataset,Variant,Attribute,DP_Diff,Good_FRR_Gap,EO_Diff,Good_APR_Gap_pp,Rationing_Gap_pp
+HomeCredit,Combined_WithGender,Gender,0.1252,0.1088,0.1772,2.85,10.65
+HomeCredit,Combined_WithGender,AgeGroup,0.2753,0.2448,0.431,6.43,23.95
+HomeCredit,Combined_NoGender,Gender,0.0806,0.0659,0.1188,1.92,7.15
+HomeCredit,Combined_NoGender,AgeGroup,0.2569,0.2244,0.4471,6.3,23.92
+HomeCredit,NonBureau_NoGender,Gender,0.1063,0.0958,0.1356,1.7,7.9
+HomeCredit,NonBureau_NoGender,AgeGroup,0.3901,0.3655,0.5768,6.49,28.99
+TaiwanCredit,Combined_WithGender,Gender,0.0412,0.0445,0.0076,3.17,2.78
+TaiwanCredit,Combined_WithGender,AgeGroup,0.1314,0.072,0.2708,5.88,26.44
+TaiwanCredit,Combined_NoGender,Gender,0.0343,0.0378,0.0139,2.18,0.12
+TaiwanCredit,Combined_NoGender,AgeGroup,0.0521,0.0366,0.0745,6.17,21.16

@@ -1,0 +1,28 @@
+Category,Indicator,Column,Valid_N,Weighted_%
+Unbanked Adults,No Bank Account: Lack Money,fin11d,711,81.62
+Unbanked Adults,No Bank Account: Fees Too Expensive,fin11b,699,18.13
+Unbanked Adults,No Bank Account: Family Member Has One,fin11e,706,18.12
+Unbanked Adults,No Bank Account: Too Far Away,fin11a,710,12.06
+Unbanked Adults,No Bank Account: Lack Documentation,fin11c,711,11.16
+Unbanked Adults,No Bank Account: Lack Trust,fin11f,712,9.0
+Non-MFS Adults,No MFS Account: Lack Money,fin14d,648,70.46
+Non-MFS Adults,No MFS Account: Too Expensive,fin14b,627,15.31
+Non-MFS Adults,No MFS Account: Worried About Security,fin14e,644,12.21
+Non-MFS Adults,No MFS Account: Lack Documentation,fin14c,645,10.5
+Non-MFS Adults,No MFS Account: Too Far Away,fin14a,642,9.79
+MFS Account Users,MFS User Asked for PIN/Password,fin13e,149,35.17
+MFS Account Users,MFS User Sent Money to Wrong Number,fin13f,149,23.14
+MFS Account Users,MFS User Stores Money in MFS Account,fin13d,148,16.82
+Mobile Phone Owners,SIM Registered in Own Name,con11,782,75.54
+Mobile Phone Owners,Has PIN/Password Lock on Phone,con18,786,47.86
+Mobile Phone Owners,Can Read Text Messages (SMS),con14,787,49.28
+ID Holders,Foundational ID Used Illegally w/o Permission,fin47,895,0.78
+All Adults,Purchased Food on Credit (Past 12 Mo),fin22f,999,57.83
+All Adults,Borrowed from Family or Friends,fin22b,999,27.08
+All Adults,Borrowed for Health / Medical Needs,fin22d,1000,17.2
+All Adults,Borrowed to Start/Operate a Business,fin22e,999,5.41
+All Adults,Applied for Loan via Mobile Phone,fin20,998,2.77
+Mobile Loan Applicants,Received Mobile Loan (of Applicants),fin21,27,62.76
+All Adults,Experienced Severe Weather / Disaster (3 Yr),fin24c,999,34.43
+Financial Vulnerability,Emergency Funds in 30 Days: Very Difficult,fin24a,944,62.56
+Financial Vulnerability,Income-Loss Buffer: Less Than 2 Weeks,fin24b,958,28.5
