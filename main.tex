@@ -1,0 +1,705 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[authoryear,round]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+
+\onehalfspacing
+\setlength{\emergencystretch}{1.5em}
+\captionsetup{font=small,labelfont=bf}
+
+\title{\textbf{Beyond the Credit File: The Economic Cost of Miscalibration, Thin-File Exclusion, and Proxy Bias in Alternative Credit Scoring}}
+
+\author{
+    \textbf{Md Rakibul Islam Rahan}\thanks{Independent Research Working Paper. Kabi Nazrul Government College, Dhaka, Bangladesh. Reproducible code and empirical artifacts are archived publicly at \url{https://github.com/MdRahan/Beyond-the-Credit-File}. The author thanks Rupam Chandra Banik for academic feedback on earlier credit-invisibility prototypes. All analysis, econometric estimation, and modeling errors remain solely the author's responsibility.} \\
+    \small Kabi Nazrul Government College, Dhaka, Bangladesh
+}
+
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\vspace{-1.4em}
+\begin{spacing}{1.0}
+\begin{abstract}
+\footnotesize
+\noindent Across developing economies, millions of economically active households and micro-entrepreneurs generate rich digital footprints yet remain excluded from formal lending---a structural condition termed \emph{credit invisibility}. While machine learning models trained on non-traditional data are widely proposed to close this gap, standard evaluations emphasize ranking metrics such as ROC-AUC while overlooking how probability miscalibration, statutory interest-rate ceilings, and proxy discrimination distort real borrower outcomes. This paper bridges micro-level household survey econometrics with two-country algorithmic underwriting simulations. First, using survey-weighted logistic regressions on nationally representative Bangladesh microdata from the World Bank Global Findex 2025 ($N = 1{,}000$), we uncover two stylized facts: (i) an \emph{urban credit-invisibility paradox}, wherein urban borrowers are $12.29$ percentage points less likely than rural borrowers to hold formal credit ($p = 0.0001$) despite $83.03\%$ mobile ownership; and (ii) an \emph{MFS-to-credit disconnect}, where mobile money ownership has a statistically zero marginal effect ($-0.16$ pp, $p = 0.9684$) on formal borrowing, alongside acute digital-security exposure ($35.17\%$ of MFS users solicited for PINs). Second, embedding leak-free, cost-sensitive machine learning pipelines across Home Credit Default Risk ($N = 307{,}511$) and Taiwan Credit ($N = 30{,}000$) into a zero-profit break-even lending model anchored to Bangladesh's $11.5\%$ funding floor and $24\%$ Microcredit Regulatory Authority cap, we show that raw cost-sensitive XGBoost probabilities artificially ration out $92.27\%$ of creditworthy borrowers ($98.73\%$ among thin-file good borrowers) on Home Credit and $86.03\%$ on Taiwan Credit. Post-hoc Platt scaling reduces Brier error by $64.4\%$ ($0.1902 \to 0.0678$) without sacrificing ROC-AUC ($0.7565$), cutting mean good-borrower APR by $58.57$ percentage points ($77.10\% \to 18.53\%$) and wrongful rationing to $14.55\%$ ($13.31\%$ under Isotonic scaling). For thin-file applicants missing two or more bureau scores, non-bureau proxies alone outperform conventional bureau records by $+0.0414$ ROC-AUC, and combined features lift thin-file discrimination by $+0.0627$ ($p < 0.0001$). Finally, removing gender fails to eliminate disparity---retaining $64.4\%$ to $83.3\%$ of approval gaps and $67.4\%$ to $68.8\%$ of good-borrower APR gaps through correlated proxies---while bureau-free scoring amplifies age-based wrongful rejection to $36.55$ percentage points, even as global SHAP explanations remain highly stable across sub-draws ($\rho = 0.9649$) and architectures ($\rho = 0.9868$). These findings establish that probability calibration, statutory-cap realism, and privacy-preserving architecture are first-order economic requirements for inclusive credit scoring.
+
+\vspace{0.5em}
+\noindent \textbf{Keywords:} Credit Invisibility; Alternative Credit Scoring; Probability Calibration; Break-Even APR Pricing; Algorithmic Fairness; Bangladesh; Financial Inclusion. \\
+\noindent \textbf{JEL Classification:} G21, G23, O16, C52, C55.
+\end{abstract}
+\end{spacing}
+
+\newpage
+\section{Introduction}
+\label{sec:intro}
+
+In credit markets characterized by asymmetric information, formal lenders ration credit not because prospective borrowers lack productive investment opportunities, but because lenders cannot verify repayment capacity at acceptable screening cost \citep{stiglitz1981credit}. In developing economies such as Bangladesh, this screening friction manifests as widespread \emph{credit invisibility}: micro-entrepreneurs, salaried informal workers, and households actively borrow to smooth consumption and finance working capital, yet possess neither collateral nor formal credit-bureau records. When formal institutions cannot observe risk reliably, demand spills into informal moneylending (\emph{Mohajons}), trade credit, and social networks---channels that either charge punitive effective interest rates or cap productive scale.
+
+Over the past decade, rapid mobile-phone adoption and mobile financial services (MFS) have fostered optimism that alternative data and machine learning (ML) can resolve information asymmetry for unbanked borrowers \citep{berg2020rise,bjorkegren2020behavior}. In earlier work examining urban Dhaka, we documented the conceptual mechanics of informal credit extraction and prototyped non-bureau credit scoring using tree-based classifiers on public loan records. However, a methodological audit of that initial prototype exposed a critical tension common across applied credit-scoring research: cost-sensitive gradient boosting dramatically improves minority default detection over naive baselines and synthetic oversampling (SMOTE/SMOTENC), yet simultaneously degrades probability calibration, raising the Brier score from $0.0722$ to $0.2198$.
+
+In academic ML benchmarks, degraded calibration is routinely dismissed because ranking metrics such as ROC-AUC remain invariant to monotonic score distortions. In real lending economics, however, probability miscalibration is not a benign technical artifact---it is a direct driver of mispriced credit and wrongful exclusion. Lenders do not price loans using ordinal ranks; they price loans using estimated default probabilities $\hat{p}_i$ to recover funding costs, servicing overhead, and expected credit losses. Under an interest-rate ceiling---such as the Microcredit Regulatory Authority's (MRA) $24\%$ declining-balance cap in Bangladesh---upward-biased raw probabilities from cost-sensitive classifiers push creditworthy borrowers above the statutory ceiling, artificially rationing out the exact thin-file households that alternative scoring is intended to include.
+
+This paper investigates the economic intersection of credit invisibility, probability calibration, and algorithmic fairness across two linked empirical pillars:
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{Micro-Econometric Evidence from Bangladesh:} Using nationally representative individual-level survey microdata from the World Bank Global Findex 2025 for Bangladesh ($N = 1{,}000$; \texttt{BGD\_2024\_FINDEX\_v02\_M}), we quantify the gap between digital connectivity and formal credit access, estimate survey-weighted logistic average marginal effects (AMEs) with Huber--White sandwich standard errors, and document digital fraud and security vulnerabilities that constrain MFS data-sharing.
+    \item \textbf{Calibration-Aware Break-Even Pricing and Fairness Audits Across Two Countries:} Using leak-free, stratified $60/20/20$ pipelines on Home Credit Default Risk ($N = 307{,}511$) and Taiwan Credit ($N = 30{,}000$), we evaluate thin-file versus thick-file feature ablations, translate raw versus Platt- and Isotonic-calibrated default probabilities into break-even APRs and statutory-cap rationing rates anchored to Bangladesh lending benchmarks, audit gender and age proxy bias under data minimization, and test SHAP explanation stability across sub-draws and model families.
+\end{enumerate}
+
+Our results yield four main contributions. First, we provide direct micro-econometric evidence of an \emph{urban credit-invisibility paradox} and an \emph{MFS-to-credit disconnect} in Bangladesh: while $82.39\%$ of adults own a mobile phone and $70.26\%$ borrowed in the past year, $48.37\%$ are mobile-connected credit-invisible borrowers ($37.86\%$ already hold both an own-name SIM and foundational ID), urban borrowers face a $-12.29$ percentage-point formal-credit penalty relative to rural borrowers ($p = 0.0001$), and MFS ownership yields zero marginal gain in formal borrowing ($-0.16$ pp, $p = 0.9684$). Second, we quantify the severe economic cost of uncalibrated cost-sensitive ML: raw weighted XGBoost prices creditworthy borrowers at a mean break-even APR of $77.10\%$ on Home Credit and $65.62\%$ on Taiwan Credit, rationing out $92.27\%$ and $86.03\%$ of good borrowers above the $24\%$ cap; post-hoc Platt scaling eliminates $58.57$ and $31.34$ percentage points of artificial APR overcharge respectively without losing a single basis point of ROC-AUC. Third, we demonstrate empirically that non-bureau proxies generate nearly three times larger incremental discrimination gains for thin-file borrowers ($+0.0627$ ROC-AUC, $p < 0.0001$) than for thick-file borrowers ($+0.0224$), and outperform bureau records outright when two or more external scores are missing. Fourth, we show that simply deleting gender preserves two-thirds or more of gender APR gaps via correlated proxies, while relying purely on non-bureau features sharply amplifies age-based wrongful rejection against young borrowers ($<30$).
+
+The remainder of the paper proceeds as follows. Section~\ref{sec:lit} reviews the literature on credit rationing, alternative data, calibration, and algorithmic fairness, and grounds the analysis in Bangladesh's late-2026 institutional landscape. Section~\ref{sec:bgd} presents the Global Findex 2025 Bangladesh microdata econometrics. Section~\ref{sec:method} formalizes the break-even pricing framework and leak-free two-country experimental design. Section~\ref{sec:results} reports the empirical findings on thin-file ablations, calibration-driven APR rationing, fairness gaps, and SHAP stability. Section~\ref{sec:policy} translates these results into privacy-preserving policy architecture for Bangladesh, Section~\ref{sec:limits} audits methodological limitations, and Section~\ref{sec:conclusion} concludes.
+
+\section{Literature Review and Institutional Context}
+\label{sec:lit}
+
+\subsection{Information Asymmetry, Credit Rationing, and Alternative Data}
+\label{subsec:lit_alt}
+
+The theoretical foundation of credit invisibility traces to \citet{stiglitz1981credit}, who showed that when lenders cannot distinguish borrower risk types ex ante, raising interest rates induces adverse selection and moral hazard; consequently, equilibrium markets ration credit rather than clearing through price alone. In low- and middle-income economies, thin public credit registries and informal employment exacerbate this asymmetry, pushing excluded households toward relationship-based microfinance or informal moneylenders \citep{banerjee2015miracle}.
+
+A growing empirical literature demonstrates that non-traditional digital traces contain verifiable repayment signal. \citet{berg2020rise} show that easily observable digital footprints from e-commerce interactions rival or exceed traditional credit-bureau scores in predicting default and yield substantial incremental AUC gains when combined with bureau records, particularly for unscorable consumers. In developing-country telecom markets, \citet{bjorkegren2020behavior} demonstrate that behavioral features engineered from mobile-phone call and top-up logs predict loan repayment with AUC values comparable to formal bureau models, identifying borrowers in the highest risk quintile as $2.8$ times more likely to default than those in the lowest quintile. Yet alternative data is no panacea: empirical evaluations rarely isolate thin-file subgroups separately from thick-file borrowers or connect statistical AUC gains to actual loan pricing under binding regulatory ceilings.
+
+\subsection{Class Imbalance, Cost-Sensitive Learning, and Probability Calibration}
+\label{subsec:lit_cal}
+
+Consumer and micro-loan portfolios exhibit severe class imbalance, with default rates typically ranging from $5\%$ to $10\%$ in formal consumer lending. Under severe imbalance, unweighted classifiers often maximize headline accuracy by predicting the majority non-default class almost exclusively---the \emph{accuracy paradox}. Practitioners frequently address imbalance via synthetic minority oversampling such as SMOTE \citep{chawla2002smote} or cost-sensitive loss weighting in gradient-boosted decision trees such as XGBoost \citep{chen2016xgboost} and LightGBM \citep{ke2017lightgbm}.
+
+However, both oversampling and class weighting deliberately alter the empirical prior seen during training, shifting predicted scores upward relative to true posterior default probabilities. As \citet{platt1999probabilistic}, \citet{zadrozny2002transforming}, and \citet{niculescu2005predicting} establish, discriminative classifiers---especially boosted trees and class-reweighted ensembles---require post-hoc calibration such as Platt (sigmoid) scaling or non-parametric Isotonic regression to produce well-calibrated probabilities measured by the Brier score \citep{brier1950verification} and Expected Calibration Error (ECE). Although calibration is well understood in statistical machine learning, credit-scoring studies seldom translate calibration error into borrower-facing economic quantities such as excess APR or statutory credit rationing. Closing that gap is a central objective of this study.
+
+\subsection{Algorithmic Fairness, Proxy Bias, and Explainability}
+\label{subsec:lit_fair}
+
+Expanding underwriting inputs beyond formal credit bureaus raises acute equity and governance risks. \citet{kleinberg2017inherent} prove a foundational impossibility result: outside trivial or perfectly accurate settings, no scoring rule can simultaneously satisfy calibration within groups, balance for the positive class, and balance for the negative class when base default rates differ across demographic groups. Moreover, \citet{fuster2022predictably} show that more flexible machine-learning credit models can widen interest-rate disparities across demographic groups even when protected attributes are excluded, because rich behavioral covariates serve as statistical proxies.
+
+Regulators and borrowers also require transparent adverse-action explanations. \citet{lundberg2017unified} introduce SHapley Additive exPlanations (SHAP), providing locally accurate, game-theoretic feature attributions widely used in financial modeling. Yet recent governance scholarship stresses that explanations are only trustworthy if global feature rankings remain stable across training perturbations and competing model families---an audit we perform explicitly in Section~\ref{sec:results}.
+
+\subsection{Institutional Context in Bangladesh (2025--2026)}
+\label{subsec:lit_bgd}
+
+Bangladesh provides a compelling real-world setting for studying credit invisibility because it combines high mobile-money penetration with persistent formal credit exclusion and a dual-tier interest-rate structure:
+\begin{itemize}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{Dual-Tier Formal Interest Structure:} According to Bangladesh Bank official statistics, scheduled commercial banks' weighted average lending rate on advances stood at $11.75\%$ in October 2026 and $11.71\%$ in November 2026, against a weighted average deposit rate of $6.01\%$ \citep{bangladeshbank2026rates}, while commercial bank SME loans typically price near $13\%$--$14.5\%$. In parallel, the Microcredit Regulatory Authority (MRA) caps interest rates charged by licensed NGO-MFIs at $24\%$ per annum on a declining-balance basis (revised downward from $27\%$), reflecting high physical field-collection overhead \citep{mra2023stats}. Borrowers rationed out of both commercial banks and MRA-regulated MFIs face far steeper informal \emph{Mohajon} rates.
+    \item \textbf{Scale of Mobile Financial Services vs.\ Credit Exclusion:} As of September 2026, Bangladesh Bank recorded $262.1$ million ($26.21$ crore) registered MFS accounts, with daily transaction volumes exceeding Tk $4{,}520$ crore in October 2026 \citep{tbs2026ntmc}. Yet according to the World Bank Global Findex 2025 \citep{worldbank2025findex}, overall account ownership among Bangladeshi adults stands at just $43.3\%$, leaving a wide divide between transactional MFS usage and formal credit inclusion.
+    \item \textbf{Urgent Financial Data Privacy Tensions:} In late December 2026, major Bangladeshi outlets reported that Bangladesh Bank directed MFS providers to share customer and transaction data with the National Telecommunication Monitoring Centre (NTMC), triggering widespread privacy objections from legal experts citing Section~13 of the Payment and Settlement Systems Act 2024 and Transparency International Bangladesh---in the same week that more than a dozen domestic banks restricted digital services amid cyberattack and PIN-phishing warnings \citep{tbs2026ntmc,prothomalo2026ntmc}. This live institutional context underscores why any MFS-based credit-scoring design in Bangladesh cannot assume frictionless centralized data pooling; it must incorporate consent-based, data-minimizing safeguards.
+\end{itemize}
+
+\section{Micro-Econometric Evidence from Bangladesh}
+\label{sec:bgd}
+
+Before evaluating algorithmic credit scoring on international loan portfolios, we first establish the empirical structure of credit invisibility directly on Bangladeshi households. Prior studies relying solely on country-level aggregates cannot observe whether mobile-connected individuals are the same individuals who borrow informally, nor can they isolate the marginal effect of mobile money ownership from confounding factors such as gender, education, employment, or urban residence. We resolve this gap using individual-level survey microdata.
+
+\subsection{Data, Weighting, and Construct Definitions}
+\label{subsec:bgd_data}
+
+We analyze the nationally representative Bangladesh microdata from the World Bank Global Findex 2025 (\texttt{BGD\_2024\_FINDEX\_v02\_M}, DOI: \texttt{10.48529/n6gt-g858}, fielded in 2024 and updated December 2025) \citep{worldbank2025findex}. The dataset comprises $N = 1{,}000$ randomly sampled Bangladeshi adults aged 15 and older across $199$ variables covering demographics, account ownership, mobile connectivity, digital security, foundational identity, borrowing channels, and financial resilience. All descriptive statistics and econometric models incorporate the survey sampling weight $w_i$ (\texttt{wgt}) so estimates reflect the national adult population. One respondent lacks an education record (\texttt{educ}), yielding $N = 999$ complete observations for full-sample regressions and $N = 738$ observations for regressions conditioned on active borrowers (out of $739$ respondents who borrowed in the preceding 12 months).
+
+To measure credit invisibility rigorously, we define four binary constructs verified directly against the official Stata codebook:
+\begin{itemize}[leftmargin=1.5em, itemsep=0.2em]
+    \item \textbf{Formal Credit Access} ($Y^{\text{formal}}_i = 1$): Borrowed in the past 12 months from a formal financial institution (\texttt{fin22a} $= 1$) or a mobile money provider (\texttt{fin22a\_1} $= 1$).
+    \item \textbf{Informal-Only Borrower} ($Y^{\text{inf}}_i = 1$): Borrowed from any source (\texttt{borrowed} $= 1$) while holding zero formal credit ($Y^{\text{formal}}_i = 0$).
+    \item \textbf{Mobile-Connected Credit-Invisible Borrower}: Owns a mobile phone (\texttt{con1} $= 1$) and is an informal-only borrower ($Y^{\text{inf}}_i = 1$).
+    \item \textbf{Fully KYC-Ready Credit-Invisible Borrower}: Simultaneously owns a mobile phone (\texttt{con1} $= 1$), holds a SIM registered in their own name (\texttt{con11} $= 1$), possesses a foundational government ID (\texttt{fin46} $= 1$), and borrows strictly outside the formal sector ($Y^{\text{inf}}_i = 1$).
+\end{itemize}
+This final construct isolates the exact population that faces no physical KYC or telecom-access barrier to digital onboarding yet remains invisible to formal lenders.
+
+\subsection{National and Subgroup Decomposition of the Visibility Gap}
+\label{subsec:bgd_decomp}
+
+Table~\ref{tab:bgd_visibility} and Figure~\ref{fig:bgd_visibility} present the survey-weighted national and demographic decomposition of digital connectivity, account ownership, and credit access across Bangladesh.
+
+\begin{table}[H]
+\centering
+\caption{Survey-Weighted Decomposition of Digital Connectivity and Credit Invisibility in Bangladesh (Global Findex 2025, $N = 1{,}000$)}
+\label{tab:bgd_visibility}
+\vspace{0.2em}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccccccccc}
+\toprule
+\textbf{Subgroup} & \textbf{$N$} & \textbf{Mobile} & \textbf{Own SIM} & \textbf{Nat.\ ID} & \textbf{Any Acct} & \textbf{MFS Acct} & \textbf{Borrowed} & \textbf{Formal Loan} & \textbf{Inf.\ Only} & \textbf{Mob.\ Invis.} & \textbf{KYC Invis.} \\
+ & (Unw.) & (\%) & (\%) & (\%) & (\%) & (\%) & (\%) & (\%) & (\%) & (\%) & (\%) \\
+\midrule
+All Adults (15+)       & 1000 & 82.39 & 61.47 & 89.29 & 43.28 & 20.77 & 70.26 & 12.20 & 58.05 & 48.37 & 37.86 \\
+\midrule
+Female                 & 573  & 73.70 & 49.30 & 86.97 & 33.35 & 14.52 & 64.91 & 12.18 & 52.73 & 39.35 & 29.36 \\
+Male                   & 427  & 91.33 & 74.00 & 91.67 & 53.51 & 27.20 & 75.75 & 12.22 & 63.53 & 57.66 & 46.60 \\
+\midrule
+Rural                  & 560  & 81.89 & 62.67 & 90.57 & 44.47 & 21.90 & 71.24 & 15.81 & 55.43 & 45.34 & 35.97 \\
+Urban                  & 440  & 83.03 & 59.94 & 87.65 & 41.76 & 19.31 & 69.00 & 7.58  & 61.42 & 52.25 & 40.28 \\
+\midrule
+Poorest 40\% (Q1--Q2)  & 400  & 77.92 & 62.30 & 90.67 & 35.55 & 16.23 & 77.36 & 14.55 & 62.81 & 49.42 & 40.89 \\
+Richest 60\% (Q3--Q5)  & 600  & 85.22 & 60.95 & 88.42 & 48.19 & 23.64 & 65.75 & 10.71 & 55.03 & 47.71 & 35.93 \\
+\midrule
+Primary Educ or Less   & 471  & 73.80 & 58.12 & 96.57 & 31.17 & 10.38 & 77.75 & 14.85 & 62.90 & 47.39 & 38.99 \\
+Secondary+ Educ        & 528  & 87.36 & 63.39 & 85.06 & 50.27 & 26.74 & 65.88 & 10.67 & 55.21 & 48.90 & 37.15 \\
+\midrule
+In Workforce           & 353  & 94.00 & 78.06 & 95.14 & 58.49 & 26.97 & 76.41 & 13.63 & 62.78 & 58.51 & 47.71 \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{0.25em}
+\begin{minipage}{\textwidth}
+\footnotesize \textit{Notes:} All percentages are weighted using World Bank survey weights (\texttt{wgt}). \textit{Any Acct} combines bank/financial institution accounts (\texttt{account\_fin}, $32.95\%$) and mobile money accounts (\texttt{account\_mob}, $20.77\%$). \textit{Formal Loan} includes borrowing from a formal financial institution (\texttt{fin22a}) or mobile money provider (\texttt{fin22a\_1}). \textit{Mob.\ Invis.} denotes mobile owners borrowing strictly informally; \textit{KYC Invis.} further requires an own-name SIM (\texttt{con11}) and foundational ID (\texttt{fin46}).
+\end{minipage}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_bgd1_visibility_gap.png}
+\caption{Survey-Weighted Mobile Connectivity, Active Borrowing, Account Ownership, and Formal Credit Access Across Subgroups in Bangladesh (Global Findex 2025, $N = 1{,}000$).}
+\label{fig:bgd_visibility}
+\end{figure}
+
+Four structural patterns emerge directly from Table~\ref{tab:bgd_visibility}:
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{A Massive KYC-Ready Invisible Pool:} Nationally, $82.39\%$ of Bangladeshi adults own a mobile phone, $89.29\%$ hold a foundational national ID, and $70.26\%$ actively borrowed during the previous year. Yet only $43.28\%$ hold any financial or MFS account and just $12.20\%$ borrowed formally. Consequently, $58.05\%$ of all adults---accounting for $82.62\%$ of all active borrowers---rely exclusively on informal credit. Crucially, $83.32\%$ of these informal-only borrowers already own a mobile phone ($48.37\%$ of all adults) and $65.22\%$ are fully KYC-ready ($37.86\%$ of all adults). Among adults in the workforce, mobile ownership reaches $94.00\%$ and national ID coverage reaches $95.14\%$, yet $58.51\%$ remain mobile-connected credit-invisible borrowers and $47.71\%$ are fully KYC-ready without formal credit.
+    \item \textbf{The Urban Credit-Invisibility Reversal:} Contrary to conventional assumptions that financial exclusion is primarily rural, rural Bangladeshi adults are more than twice as likely ($2.09\times$) as urban adults to hold a formal loan ($15.81\%$ vs.\ $7.58\%$, an $-8.23$ percentage-point urban deficit). While $77.81\%$ of rural borrowers rely solely on informal channels, that share rises to $89.01\%$ among urban borrowers ($61.42\%$ of all urban adults), leaving $52.25\%$ of urban adults as mobile-connected credit-invisible borrowers ($+6.91$ pp higher than rural peers). This reflects Bangladesh's institutional geography: dense, group-lending rural NGO-MFI branches (such as Grameen Bank, BRAC, and ASA) serve villages systematically, whereas mobile urban micro-entrepreneurs and wage workers in cities such as Dhaka fall between rural microfinance and collateralized commercial banks.
+    \item \textbf{Layered Gender Asymmetries:} Women lag men by $20.16$ percentage points in overall account ownership ($33.35\%$ vs.\ $53.51\%$), $12.68$ pp in MFS accounts ($14.52\%$ vs.\ $27.20\%$), and $24.70$ pp in own-name SIM registration ($49.30\%$ vs.\ $74.00\%$). Because SIM ownership is a foundational anchor for mobile-based identity and credit scoring, this $24.70$ pp SIM-registration gap creates a structural gender bottleneck for alternative underwriting. Interestingly, raw formal borrowing is nearly identical across genders ($12.18\%$ female vs.\ $12.22\%$ male), reflecting female-focused microcredit programs that partially offset women's lower banking and MFS penetration.
+    \item \textbf{Inverse Borrowing vs.\ Account Gradients by Income and Education:} Adults in the poorest $40\%$ borrow $11.61$ percentage points \emph{more} frequently than those in the richest $60\%$ ($77.36\%$ vs.\ $65.75\%$) while holding financial accounts $12.64$ pp \emph{less} often ($35.55\%$ vs.\ $48.19\%$). Similarly, adults with primary education or less borrow at $77.75\%$ despite only $10.38\%$ MFS adoption ($16.36$ pp below secondary-educated peers), underscoring that informal borrowing is heavily driven by liquidity vulnerability rather than discretionary leverage.
+\end{enumerate}
+
+\subsection{Survey-Weighted Logistic Regressions and Marginal Effects}
+\label{subsec:bgd_econ}
+
+To test whether these disparities persist after controlling jointly for socioeconomic and connectivity covariates, we estimate three probability-weighted logistic regression models: Model~1 predicts formal financial-institution account ownership (\texttt{account\_fin}, $N = 999$); Model~2 predicts mobile money account ownership (\texttt{account\_mob}, $N = 999$); and Model~3 predicts formal credit access ($Y^{\text{formal}}_i = 1$) conditional on having borrowed in the past 12 months ($N = 738$), adding \texttt{account\_mob} as a key regressor to test whether MFS participation bridges borrowers into formal credit.
+
+Let $\tilde{w}_i = n \cdot w_i / \sum_{j=1}^n w_j$ denote normalized survey weights summing to sample size $n$, and let $p_i(\beta) = \Lambda(x_i^\top \beta) = \left(1 + \exp(-x_i^\top \beta)\right)^{-1}$. Parameters $\hat{\beta}$ maximize the pseudo-log-likelihood $\ell_w(\beta) = \sum_{i=1}^n \tilde{w}_i \left[ y_i \ln p_i(\beta) + (1 - y_i)\ln(1 - p_i(\beta)) \right]$. Because survey weights invalidate classical Fisher-information standard errors, we compute the exact finite-sample Huber--White sandwich covariance estimator:
+\begin{equation}
+\label{eq:sandwich}
+\widehat{\mathrm{Var}}(\hat{\beta}) = H^{-1} M H^{-1}, \quad
+H = \sum_{i=1}^n \tilde{w}_i \hat{p}_i(1 - \hat{p}_i)\, x_i x_i^\top, \quad
+M = \frac{n}{n - k} \sum_{i=1}^n \tilde{w}_i^2 (y_i - \hat{p}_i)^2\, x_i x_i^\top,
+\end{equation}
+where $k$ is the number of parameters. To report interpretable economic magnitudes, we compute survey-weighted Average Marginal Effects (AMEs) in percentage points. For binary covariates $x_{ij} \in \{0,1\}$, the AME is the weighted mean discrete first difference $\widehat{\mathrm{AME}}_j = \sum_{i=1}^n s_i \left[\Lambda(x_{i,(j=1)}^\top \hat{\beta}) - \Lambda(x_{i,(j=0)}^\top \hat{\beta})\right]$ with weight shares $s_i = \tilde{w}_i / n$; for continuous covariates (age in 10-year increments and income quintile), $\widehat{\mathrm{AME}}_j = \sum_{i=1}^n s_i \hat{p}_i(1 - \hat{p}_i)\hat{\beta}_j$. Standard errors for all AMEs are obtained via the multivariate Delta method, $\mathrm{SE}(\widehat{\mathrm{AME}}_j) = \sqrt{\nabla_{\beta} \widehat{\mathrm{AME}}_j^\top \, \widehat{\mathrm{Var}}(\hat{\beta}) \, \nabla_{\beta} \widehat{\mathrm{AME}}_j}$.
+
+\begin{table}[H]
+\centering
+\caption{Survey-Weighted Logistic Regression Average Marginal Effects (Percentage Points, Huber--White Sandwich SEs)}
+\label{tab:bgd_ame}
+\vspace{0.2em}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccc}
+\toprule
+\textbf{Predictor} & \textbf{(M1) Formal Bank Acct} & \textbf{(M2) MFS Account} & \textbf{(M3) Formal Credit $|$ Borrowed} \\
+\midrule
+Female (\texttt{is\_female}) & $+1.47$ & $-6.42^{*}$ & $+7.11^{*}$ \\
+ & $(3.80)$ & $(3.45)$ & $(4.11)$ \\
+Age ($+10$ years) & $+4.71^{***}$ & $-0.68$ & $+0.16$ \\
+ & $(1.29)$ & $(1.41)$ & $(1.17)$ \\
+Urban Residence (\texttt{is\_urban}) & $-2.37$ & $-4.43$ & $\mathbf{-12.29^{***}}$ \\
+ & $(3.37)$ & $(2.91)$ & $(3.09)$ \\
+In Workforce (\texttt{in\_workforce}) & $+17.09^{***}$ & $+4.26$ & $+2.25$ \\
+ & $(3.95)$ & $(3.49)$ & $(4.09)$ \\
+Secondary+ Education (\texttt{educ\_sec\_plus}) & $+15.13^{***}$ & $+6.81^{**}$ & $-4.61$ \\
+ & $(3.67)$ & $(3.19)$ & $(3.69)$ \\
+Income Quintile ($+1$ quintile) & $+2.49^{**}$ & $+0.79$ & $+0.36$ \\
+ & $(1.22)$ & $(1.07)$ & $(1.17)$ \\
+Owns Mobile Phone (\texttt{has\_mobile}) & $+17.79^{***}$ & $+11.23^{***}$ & $+8.19^{**}$ \\
+ & $(4.21)$ & $(4.17)$ & $(3.74)$ \\
+Uses Internet (\texttt{internet\_use}) & $+12.37^{***}$ & $+18.90^{***}$ & $+3.77$ \\
+ & $(4.00)$ & $(3.53)$ & $(4.21)$ \\
+Has Foundational ID (\texttt{has\_id}) & $+19.00^{***}$ & $+2.97$ & $+2.69$ \\
+ & $(5.11)$ & $(4.69)$ & $(5.88)$ \\
+Has MFS Account (\texttt{account\_mob}) & --- & --- & $\mathbf{-0.16}$ \\
+ &  &  & $(4.16)$ \\
+\midrule
+Observations ($N$) & $999$ & $999$ & $738$ \\
+Weighted McFadden Pseudo-$R^2$ & $0.1399$ & $0.1412$ & $0.0412$ \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{0.25em}
+\begin{minipage}{0.96\textwidth}
+\footnotesize \textit{Notes:} Table reports survey-weighted Average Marginal Effects (AMEs) in percentage points with Delta-method Huber--White robust standard errors in parentheses. Significance levels: $^{*}p < 0.10$, $^{**}p < 0.05$, $^{***}p < 0.01$. Model~M3 restricts the sample to respondents who borrowed from any source in the past 12 months.
+\end{minipage}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_bgd2_ame_and_risks.png}
+\caption{Left: Survey-Weighted Average Marginal Effects for MFS Account Ownership (M2) and Formal Borrowing Among Borrowers (M3). Right: Weighted Informal Credit Friction and Digital Trust/Security Risks in Bangladesh.}
+\label{fig:bgd_ame_risks}
+\end{figure}
+
+Table~\ref{tab:bgd_ame} and Figure~\ref{fig:bgd_ame_risks} reveal three sharp econometric conclusions:
+\begin{itemize}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{Formal Banking vs.\ Mobile Money Determinants (M1 vs.\ M2):} Traditional bank account ownership (M1, Pseudo-$R^2 = 0.1399$) responds strongly to institutional and labor-market formalization---foundational ID ($+19.00$ pp, $p = 0.0002$), mobile ownership ($+17.79$ pp, $p < 0.0001$), workforce participation ($+17.09$ pp, $p < 0.0001$), secondary education ($+15.13$ pp, $p < 0.0001$), internet access ($+12.37$ pp, $p = 0.0020$), age ($+4.71$ pp per decade, $p = 0.0003$), and income quintile ($+2.49$ pp, $p = 0.0411$). By contrast, mobile money adoption (M2, Pseudo-$R^2 = 0.1412$) is driven overwhelmingly by digital access---internet use ($+18.90$ pp, $p < 0.0001$) and mobile ownership ($+11.23$ pp, $p = 0.0071$)---plus secondary education ($+6.81$ pp, $p = 0.0326$), while income quintile and workforce participation become statistically insignificant. Yet women still suffer a conditional $-6.42$ pp penalty in MFS adoption ($p = 0.0628$) even after controlling for phone ownership, internet use, and employment.
+    \item \textbf{The Urban Credit-Invisibility Paradox Confirmed (M3):} Conditioning on active borrowers ($N = 738$), urban residence is the single strongest negative predictor of formal credit access: urban borrowers are $\mathbf{12.29}$ \textbf{percentage points less likely} than rural borrowers to hold a formal loan ($\hat{\beta} = -0.9334$, $\mathrm{SE} = 0.2545$, $p = 0.0001$), even with identical gender, age, education, income, ID, and mobile connectivity. Female borrowers exhibit a marginally significant $+7.11$ pp advantage ($p = 0.0840$), consistent with Bangladesh's rural female-targeted microfinance ecosystem, while owning a mobile phone raises formal borrowing probability by $+8.19$ pp ($p = 0.0287$).
+    \item \textbf{The MFS-to-Credit Disconnect and Screening Void (M3):} Most strikingly, holding an MFS account (\texttt{account\_mob}) yields an estimated marginal effect of $\mathbf{-0.16}$ \textbf{percentage points} ($p = 0.9684$) on formal borrowing---statistically indistinguishable from zero. Furthermore, overall explanatory power collapses from Pseudo-$R^2 \approx 0.14$ in account models (M1--M2) to just $0.0412$ in formal credit access (M3), with income quintile ($+0.36$ pp, $p = 0.7573$), workforce status ($+2.25$ pp, $p = 0.5825$), and foundational ID ($+2.69$ pp, $p = 0.6473$) all statistically insignificant. This confirms that while MFS has expanded payment rails across Bangladesh, transaction histories remain siloed from formal underwriting; static demographics and transactional wallet ownership alone do not unlock formal credit.
+\end{itemize}
+
+\subsection{Informal Credit Reliance, Barriers, and Digital Security Vulnerabilities}
+\label{subsec:bgd_barriers}
+
+To diagnose \emph{why} households remain outside formal credit and what operational constraints govern any MFS-based scoring architecture, Table~\ref{tab:bgd_barriers} compiles survey-weighted indicators of credit friction, account barriers, digital literacy, and fraud exposure.
+
+\begin{table}[H]
+\centering
+\caption{Survey-Weighted Barriers, Digital Security Exposure, Informal Credit Channels, and Household Vulnerability in Bangladesh}
+\label{tab:bgd_barriers}
+\vspace{0.2em}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llcc}
+\toprule
+\textbf{Domain / Reference Universe} & \textbf{Survey Indicator (Codebook Variable)} & \textbf{Valid $N$} & \textbf{Weighted (\%)} \\
+\midrule
+\multirow{5}{*}{Unbanked Adults} & Lack sufficient money (\texttt{fin11d}) & 711 & 81.62 \\
+ & Financial services / fees too expensive (\texttt{fin11b}) & 699 & 18.13 \\
+ & Family member already has an account (\texttt{fin11e}) & 706 & 18.12 \\
+ & Financial institution too far away (\texttt{fin11a}) & 710 & 12.06 \\
+ & Lack necessary documentation (\texttt{fin11c}) / Lack trust (\texttt{fin11f}) & 711 / 712 & 11.16 / 9.00 \\
+\midrule
+\multirow{4}{*}{Non-MFS Adults} & Lack sufficient money (\texttt{fin14d}) & 648 & 70.46 \\
+ & MFS fees too expensive (\texttt{fin14b}) & 627 & 15.31 \\
+ & Worried about security (\texttt{fin14e}) & 644 & 12.21 \\
+ & Lack documentation (\texttt{fin14c}) / Too far (\texttt{fin14a}) & 645 / 642 & 10.50 / 9.79 \\
+\midrule
+\multirow{3}{*}{MFS Account Users} & Asked by someone for MFS PIN/password (\texttt{fin13e}) & 149 & \textbf{35.17} \\
+ & Accidentally sent money to wrong number (\texttt{fin13f}) & 149 & \textbf{23.14} \\
+ & Stores money inside MFS account (\texttt{fin13d}) & 148 & 16.82 \\
+\midrule
+\multirow{3}{*}{Mobile Phone Owners} & SIM registered in own name (\texttt{con11}) & 782 & 75.54 \\
+ & Can read text messages / SMS (\texttt{con14}) & 787 & 49.28 \\
+ & Has PIN or password lock on phone (\texttt{con18}) & 786 & \textbf{47.86} \\
+\midrule
+\multirow{6}{*}{Informal Credit \& Shocks} & Purchased food on credit in past 12 months (\texttt{fin22f}) & 999 & \textbf{57.83} \\
+ & Borrowed from family or friends (\texttt{fin22b}) & 999 & 27.08 \\
+ & Borrowed for health or medical needs (\texttt{fin22d}) & 1000 & 17.20 \\
+ & Borrowed to start/operate a business (\texttt{fin22e}) & 999 & 5.41 \\
+ & Applied for loan via mobile phone (\texttt{fin20}) / Received (\texttt{fin21}) & 998 / 27 & 2.77 / 62.76 \\
+ & Experienced severe weather / disaster in past 3 years (\texttt{fin24c}) & 999 & 34.43 \\
+\midrule
+\multirow{2}{*}{Liquidity Vulnerability} & Raising emergency funds in 30 days: ``Very difficult'' (\texttt{fin24a}) & 944 & \textbf{62.56} \\
+ & Household income-loss buffer: Less than 2 weeks (\texttt{fin24b}) & 958 & 28.50 \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{0.25em}
+\begin{minipage}{0.96\textwidth}
+\footnotesize \textit{Notes:} Percentages are survey-weighted over valid binary/categorical responses (excluding ``Don't know'' and ``Refused''). \texttt{fin21} is conditioned on the $27$ respondents who applied for a mobile loan.
+\end{minipage}
+\end{table}
+
+Table~\ref{tab:bgd_barriers} reveals two operational realities that directly shape algorithmic underwriting design:
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{Pervasive Consumption Fragility and Thin Digital Lending:} Nearly three in five adults ($57.83\%$) purchased food on informal store credit in the past year, $27.08\%$ borrowed from family or friends, $17.20\%$ borrowed for medical emergencies, and $5.41\%$ borrowed to operate a business. Simultaneously, $62.56\%$ report that raising emergency funds within 30 days would be ``very difficult,'' $28.50\%$ hold less than two weeks of liquidity buffer against income loss, and $34.43\%$ experienced a severe weather shock in the past three years. Yet only $2.77\%$ of adults have ever applied for a mobile loan (\texttt{fin20}), even though $62.76\%$ of those who did apply received funds (\texttt{fin21}). Moreover, only $16.82\%$ of MFS users actually store balances in their wallets (\texttt{fin13d}), showing that MFS is predominantly used for immediate cash-in/cash-out transfers rather than liquid savings.
+    \item \textbf{Severe Digital-Security and Literacy Risks:} Among active MFS users, $\mathbf{35.17\%}$ report having been solicited for their MFS PIN or password (\texttt{fin13e}) and $\mathbf{23.14\%}$ have accidentally transferred funds to the wrong number (\texttt{fin13f}). Among mobile phone owners, fewer than half ($47.86\%$) protect their handset with a PIN or password (\texttt{con18}) and only $49.28\%$ can read SMS text messages (\texttt{con14}), while $12.21\%$ of non-MFS adults cite security fears as a reason for non-adoption (\texttt{fin14e}). Combined with the late-2026 Bangladesh Bank/NTMC data-sharing controversy noted in Section~\ref{subsec:lit_bgd}, these microdata findings prove that an unconstrained, centralized surveillance-style scoring database would expose vulnerable households to phishing, coerced consent, and account takeover---establishing an urgent empirical mandate for privacy-preserving, data-minimizing credit models.
+\end{enumerate}
+
+\section{Formal Break-Even Pricing Framework and Two-Country Methodology}
+\label{sec:method}
+
+Section~\ref{sec:bgd} established that nearly half of Bangladeshi adults are mobile-connected yet excluded from formal credit, while MFS ownership alone exerts zero marginal effect on formal borrowing. Bridging this divide requires underwriting engines that extract repayment signal from non-bureau features while outputting well-calibrated probabilities that lenders can safely convert into loan prices. In this section, we formalize the economic link between default-probability calibration and statutory credit rationing, and specify our leak-free experimental pipeline across two independent loan datasets.
+
+\subsection{Zero-Expected-Profit Break-Even Lending Model}
+\label{subsec:pricing_model}
+
+Consider a competitive, risk-neutral lender evaluating a one-period unsecured loan of unit principal ($L = 1$) to borrower $i$. Let $r_0 \in (0, 1)$ denote the lender's marginal cost of funds plus digital origination and servicing overhead, and let $\lambda \in (0, 1]$ denote Loss Given Default (LGD) on an unsecured micro- or consumer loan. If the lender assigns borrower $i$ an estimated default probability $\hat{p}_i \in [0, 1)$ and charges net annual percentage rate $r_i$, expected gross return per unit principal is:
+\begin{equation}
+\label{eq:expected_return}
+\mathbb{E}[\Pi_i \mid \hat{p}_i] = (1 - \hat{p}_i)(1 + r_i) + \hat{p}_i (1 - \lambda) - (1 + r_0).
+\end{equation}
+Setting expected economic profit $\mathbb{E}[\Pi_i \mid \hat{p}_i] = 0$ and solving for $r_i$ yields the lender's zero-profit break-even APR as a strictly convex, increasing function of $\hat{p}_i$:
+\begin{equation}
+\label{eq:breakeven_apr}
+r(\hat{p}_i) = \frac{r_0 + \hat{p}_i \lambda}{1 - \hat{p}_i}, \qquad \frac{dr}{d\hat{p}_i} = \frac{\lambda + r_0}{(1 - \hat{p}_i)^2} > 0, \qquad \frac{d^2 r}{d\hat{p}_i^2} = \frac{2(\lambda + r_0)}{(1 - \hat{p}_i)^3} > 0.
+\end{equation}
+Two economic properties follow immediately from Equation~\eqref{eq:breakeven_apr}:
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{Convex Amplification of Upward Calibration Bias:} Because $r(\hat{p}_i)$ is strictly convex in $\hat{p}_i$, upward probability distortion caused by class-weighted training ($\hat{p}_i > p_i^{\text{true}}$) inflates assigned interest rates disproportionately at higher risk levels. To anchor the model to late-2026 Bangladesh credit markets (Section~\ref{subsec:lit_bgd}), we set $r_0 = 0.115$ ($11.5\%$, tracking Bangladesh Bank's $11.71\%$ scheduled-bank lending average), $\lambda = 0.70$ ($70\%$ unsecured LGD), and cap extreme raw scores at $r_{\max} = 200\%$ ($\hat{p}_i \le 0.90$) purely for numerical stability. At these parameters, a marginal $+1$ percentage-point probability overestimation adds $+0.96$ percentage points to break-even APR at $p = 8.08\%$, $+1.08$ pp at $p = 13.30\%$, and $+1.34$ pp at $p = 22.12\%$.
+    \item \textbf{Statutory Interest-Rate Ceilings and Artificial Rationing:} Under Bangladesh's Microcredit Regulatory Authority ceiling $\bar{r} = 0.24$ ($24.0\%$ declining balance), a lender can profitably approve borrower $i$ if and only if $r(\hat{p}_i) \le \bar{r}$, which maps directly onto a maximum admissible default probability:
+    \begin{equation}
+    \label{eq:pmax}
+    \hat{p}_i \le p_{\max} = \frac{\bar{r} - r_0}{\lambda + \bar{r}} = \frac{0.24 - 0.115}{0.70 + 0.24} = \frac{0.125}{0.94} \approx 0.1330 \quad (13.30\%).
+    \end{equation}
+    Whenever an uncalibrated classifier assigns $\hat{p}_i > 13.30\%$ to a genuinely creditworthy borrower ($y_i = 0$ with $p_i^{\text{true}} \le 13.30\%$), that borrower is \emph{artificially rationed out} of formal credit solely because of probability miscalibration rather than underlying insolvency. Conversely, in a portfolio whose true base default rate exceeds $p_{\max} = 13.30\%$, even a perfectly calibrated average-risk borrower is priced above $\bar{r}$---revealing when a statutory interest cap itself binds structurally.
+\end{enumerate}
+
+To quantify the economic harm of miscalibration on creditworthy borrowers ($y_i = 0$), we compute two borrower-facing metrics on untouched test splits: (i) the \textbf{Good-Borrower Rationing Rate}, $\Pr\big(r(\hat{p}_i) > 24\% \mid y_i = 0\big)$, and (ii) the \textbf{Mean APR Overcharge}, $\mathbb{E}\big[r(\hat{p}_i) - r(\hat{p}_i^{\text{iso}}) \mid y_i = 0\big]$ in percentage points relative to non-parametrically calibrated Isotonic probabilities.
+
+\subsection{Datasets, Anomaly Remediation, and Leak-Free Splitting}
+\label{subsec:datasets}
+
+Because World Bank Global Findex microdata records household borrowing behavior without individual loan repayment outcomes ($y_i \in \{0,1\}$), we evaluate our pricing, ablation, fairness, and explainability framework across two complementary, publicly verifiable borrower-level datasets spanning distinct default regimes:
+
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{Home Credit Default Risk ($N = 307{,}511$, Low-Default Regime):} Sourced from Kaggle's \texttt{application\_train.csv} benchmark ($122$ raw columns; $8.07\%$ empirical default rate in the test split). Crucially for credit-invisibility research, Home Credit separately records three external credit-bureau scores (\texttt{EXT\_SOURCE\_1}, \texttt{EXT\_SOURCE\_2}, \texttt{EXT\_SOURCE\_3}) alongside $6$ bureau-inquiry counts and $24$ non-bureau demographic, employment, housing, phone-stability, and social-circle covariates. This allows exact identification of \textbf{thin-file applicants} (missing $\ge 2$ external bureau scores; $n_{\text{test}} = 7{,}494$) versus \textbf{thick-file applicants} ($0$ missing external scores; $n_{\text{test}} = 21{,}958$). During data auditing, we also remediated Home Credit's well-known pensioner sentinel anomaly (\texttt{DAYS\_EMPLOYED} $= 365{,}243$, affecting $55{,}374$ records) by adding a binary indicator \texttt{DAYS\_EMPLOYED\_ANOM} and replacing sentinel entries with \texttt{NaN} prior to training-only median imputation.
+    \item \textbf{Taiwan Default of Credit Card Clients ($N = 30{,}000$, High-Default Regime):} Introduced by \citet{yeh2009comparisons} (UCI ML Repository, DOI: \texttt{10.24432/C55S3H}; $22.12\%$ default rate), containing $23$ predictors spanning credit limit, gender (\texttt{SEX}), education, marital status, age, and six months of lagged repayment statuses, billing statements, and payment amounts. Taiwan Credit serves two purposes: external validation of calibration and proxy-bias mechanics on a second economy, and a natural stress test of Bangladesh's $24\%$ statutory cap when portfolio default risk ($22.12\%$) exceeds $p_{\max} = 13.30\%$.
+\end{enumerate}
+
+To eliminate every form of preprocessing, resampling, or threshold leakage, both datasets are partitioned into stratified $60/20/20$ train, validation, and test splits (seed $= 42$): Home Credit yields $184{,}506$ training, $61{,}502$ validation, and $61{,}503$ test loans; Taiwan Credit yields $18{,}000$ training, $6{,}000$ validation, and $6{,}000$ test clients. All numeric medians, feature scalers (\texttt{StandardScaler} for logistic regression), and one-hot encoders (\texttt{handle\_unknown="ignore"}) are fitted strictly on the training split and applied out-of-sample to validation and test splits.
+
+\subsection{Models, Post-Hoc Calibration, Fairness, and Explainability Protocol}
+\label{subsec:pipeline}
+
+We benchmark four model families spanning linear, bagging, and gradient-boosting paradigms under balanced class weighting (\texttt{class\_weight="balanced"} or \texttt{scale\_pos\_weight} $= n_0 / n_1$): \textbf{Logistic Regression} ($L_2$-regularized, L-BFGS), \textbf{Random Forest} ($100$ trees, \texttt{max\_depth=16}, \texttt{min\_samples\_leaf=10}), \textbf{Cost-Sensitive XGBoost} ($300$ trees, \texttt{max\_depth=5}, $\eta = 0.05$, subsample $= 0.8$), and \textbf{Cost-Sensitive LightGBM} ($300$ trees, \texttt{max\_depth=5}, $31$ leaves, $\eta = 0.05$).
+
+For every model, we compare three probability regimes evaluated once on the untouched test split:
+\begin{itemize}[leftmargin=1.5em, itemsep=0.2em]
+    \item \textbf{Raw Scores ($\hat{p}_i^{\text{raw}}$):} Direct outputs of the class-weighted classifier.
+    \item \textbf{Platt Scaling ($\hat{p}_i^{\text{platt}}$):} Parametric sigmoid recalibration $\hat{p}_i^{\text{platt}} = \Lambda(a \cdot \operatorname{logit}(\hat{p}_i^{\text{raw}}) + b)$ fitted strictly on the validation split \citep{platt1999probabilistic}.
+    \item \textbf{Isotonic Regression ($\hat{p}_i^{\text{iso}}$):} Non-parametric monotonic step-function calibration fitted strictly on the validation split \citep{zadrozny2002transforming}.
+\end{itemize}
+Discrimination is assessed via ROC-AUC, Precision--Recall AUC (PR-AUC), Balanced Accuracy, and minority Default $F_1$ (using an $F_1$-maximizing threshold frozen on the validation split). Statistical significance of feature-ablation gains is tested via $300$-draw two-sided paired bootstrap tests on test-set $\Delta\text{ROC-AUC}$. Calibration quality is measured by the Brier score $\mathrm{BS} = \frac{1}{n}\sum_{i=1}^n (\hat{p}_i - y_i)^2$ \citep{brier1950verification} and $10$-bin Expected Calibration Error $\mathrm{ECE} = \sum_{b=1}^{10} \frac{|B_b|}{n}\left|\bar{y}_b - \bar{p}_b\right|$.
+
+For algorithmic fairness (evaluating Gender and Age groups $<30$, $30\text{--}45$, $45\text{--}60$, and $60+$ on groups with $n \ge 50$), we measure both classification disparities---Demographic Parity Difference ($\Delta\text{DP}$, max--min approval rate), Good-Borrower False Rejection Rate Gap ($\Delta\text{FRR}_{\text{good}}$, max--min wrongful denial rate among $y_i = 0$), and Equal Opportunity Difference ($\Delta\text{EO}$, max--min default catch rate)---and direct economic disparities: the \textbf{Good-Borrower APR Gap} and \textbf{Statutory Rationing Gap} across demographic groups, both \emph{with} and \emph{without} explicit gender inputs. Finally, to verify explanation trustworthiness, we compute global TreeSHAP attributions \citep{lundberg2017unified} over $2{,}000$ stratified test borrowers across five independent $80\%$ sub-draws of XGBoost and compare mean XGBoost rankings against LightGBM via Spearman rank correlation ($\rho$) and Top-10 Jaccard overlap.
+
+\section{Empirical Results: Two-Country Pricing, Ablation, Fairness, and Stability}
+\label{sec:results}
+
+\subsection{Thin-File vs.\ Thick-File Feature Ablation on Home Credit}
+\label{subsec:res_ablation}
+
+Table~\ref{tab:hc_ablation} and Figure~\ref{fig:ablation_shap} (left panel) evaluate four strictly separated feature regimes under Platt-calibrated cost-sensitive XGBoost across Overall, Thin-File ($\ge 2$ missing \texttt{EXT\_SOURCE} scores), and Thick-File ($0$ missing scores) test borrowers.
+
+\begin{table}[H]
+\centering
+\caption{Home Credit Feature Ablation Across Overall, Thin-File, and Thick-File Test Borrowers (Platt-Calibrated Cost-Sensitive XGBoost)}
+\label{tab:hc_ablation}
+\vspace{0.2em}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccccc}
+\toprule
+\textbf{Feature Regime} & \textbf{Borrower Subgroup} & \textbf{$N_{\text{test}}$} & \textbf{ROC-AUC} & \textbf{PR-AUC} & \textbf{Brier (Platt)} & \textbf{Good Rat.\ $>24\%$ (\%)} \\
+\midrule
+\multirow{3}{*}{Conventional Only} & Overall & 61,503 & 0.7225 & 0.2074 & 0.0696 & 14.55 \\
+ & Thin-File ($\ge 2$ Missing) & 7,494 & 0.6677 & 0.1971 & 0.0850 & 21.43 \\
+ & Thick-File ($0$ Missing) & 21,958 & 0.7463 & 0.2220 & 0.0619 & 12.41 \\
+\midrule
+\multirow{3}{*}{Non-Bureau (No Gender)} & Overall & 61,503 & 0.6898 & 0.1753 & 0.0711 & \textbf{12.17} \\
+ & Thin-File ($\ge 2$ Missing) & 7,494 & \textbf{0.7091} & \textbf{0.2458} & 0.0830 & \textbf{15.34} \\
+ & Thick-File ($0$ Missing) & 21,958 & 0.6817 & 0.1476 & 0.0649 & 11.99 \\
+\midrule
+\multirow{3}{*}{Combined (With Gender)} & Overall & 61,503 & \textbf{0.7572} & \textbf{0.2463} & \textbf{0.0678} & 14.71 \\
+ & Thin-File ($\ge 2$ Missing) & 7,494 & \textbf{0.7377} & \textbf{0.2831} & \textbf{0.0809} & 19.15 \\
+ & Thick-File ($0$ Missing) & 21,958 & 0.7671 & 0.2413 & 0.0610 & 13.08 \\
+\midrule
+\multirow{3}{*}{Combined (No Gender)} & Overall & 61,503 & 0.7565 & 0.2457 & \textbf{0.0678} & 14.55 \\
+ & Thin-File ($\ge 2$ Missing) & 7,494 & 0.7304 & 0.2783 & 0.0813 & 18.96 \\
+ & Thick-File ($0$ Missing) & 21,958 & \textbf{0.7687} & \textbf{0.2442} & \textbf{0.0609} & 12.74 \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{0.25em}
+\begin{minipage}{0.96\textwidth}
+\footnotesize \textit{Notes:} Paired two-sided bootstrap tests ($300$ draws) comparing \textit{Combined (No Gender)} against \textit{Conventional Only} confirm highly significant ROC-AUC gains across all subgroups: Overall $\Delta = +0.0340$ ($p < 0.0001$), Thin-File $\Delta = +0.0627$ ($p < 0.0001$), and Thick-File $\Delta = +0.0224$ ($p < 0.0001$).
+\end{minipage}
+\end{table}
+
+Three findings stand out clearly in Table~\ref{tab:hc_ablation}:
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.2em]
+    \item \textbf{Non-Bureau Proxies Beat Bureau Records for Thin-File Applicants:} While conventional bureau variables dominate for thick-file borrowers ($0.7463$ vs.\ $0.6817$ ROC-AUC), the ordering reverses completely for thin-file applicants missing two or more external scores ($n = 7{,}494$). On this credit-invisible cohort, \emph{Non-Bureau (No Gender)} alone outperforms \emph{Conventional Only} by $\mathbf{+0.0414}$ \textbf{ROC-AUC} ($0.7091$ vs.\ $0.6677$) and $\mathbf{+0.0487}$ \textbf{PR-AUC} ($0.2458$ vs.\ $0.1971$), while cutting good-borrower rationing above the $24\%$ cap by $\mathbf{6.09}$ \textbf{percentage points} ($21.43\% \to 15.34\%$).
+    \item \textbf{Asymmetric Incremental Value ($2.80\times$ Larger for Thin-File Borrowers):} Combining non-bureau proxies (excluding gender) with conventional bureau features lifts ROC-AUC by $+0.0340$ overall ($0.7225 \to 0.7565$, $p < 0.0001$). Crucially, the incremental gain for thin-file borrowers ($\mathbf{+0.0627}$, $0.6677 \to 0.7304$, $p < 0.0001$) is $\mathbf{2.80\times}$ larger than the gain for thick-file borrowers ($+0.0224$, $0.7463 \to 0.7687$, $p < 0.0001$), cutting thin-file Brier error from $0.0850$ to $0.0813$ and reducing thin-file rationing by $2.47$ pp.
+    \item \textbf{Negligible Discrimination Cost of Dropping Gender:} Excluding \texttt{CODE\_GENDER} changes overall ROC-AUC by just $-0.0007$ ($0.7572 \to 0.7565$) and actually improves thick-file ROC-AUC slightly ($0.7671 \to 0.7687$), demonstrating that explicit gender indicators add virtually zero predictive necessity once rich behavioral and financial variables are present.
+\end{enumerate}
+
+\subsection{The Economic Cost of Miscalibration Across Two Countries}
+\label{subsec:res_calibration}
+
+Table~\ref{tab:cal_apr} and Figure~\ref{fig:apr_cost} present our core empirical result: translating raw, Platt-calibrated, and Isotonic-calibrated default probabilities from all four model families into Bangladesh-anchored break-even APRs and $24\%$ statutory-cap rationing rates across both Home Credit ($N_{\text{test}} = 61{,}503$) and Taiwan Credit ($N_{\text{test}} = 6{,}000$).
+
+\begin{table}[H]
+\centering
+\caption{Calibration Quality and Break-Even APR Rationing Across Home Credit ($N_{\text{test}}=61{,}503$) and Taiwan Credit ($N_{\text{test}}=6{,}000$)}
+\label{tab:cal_apr}
+\vspace{0.2em}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lllccccccccc}
+\toprule
+\textbf{Dataset} & \textbf{Model} & \textbf{Calib.} & \textbf{ROC-AUC} & \textbf{PR-AUC} & \textbf{Brier} & \textbf{ECE} & \textbf{Def.\ $F_1$} & \textbf{Good APR} & \textbf{APR Overchg.} & \textbf{Good Rat.} & \textbf{Thin Good Rat.} \\
+ & & & & & & & & (\%) & (pp) & $>24\%$ (\%) & $>24\%$ (\%) \\
+\midrule
+\multirow{12}{*}{Home Credit}
+ & \multirow{3}{*}{Logistic Reg.} & Raw & 0.7436 & 0.2229 & 0.2051 & 0.3459 & 0.2921 & 82.13 & $+63.57$ & 96.04 & 99.66 \\
+ & & Platt & 0.7436 & 0.2229 & 0.0688 & 0.0029 & 0.2921 & 18.57 & $+0.01$ & 13.54 & 9.13 \\
+ & & Isotonic & 0.7429 & 0.2145 & 0.0688 & 0.0007 & 0.2921 & 18.56 & $0.00$ & 14.27 & 9.90 \\
+\cmidrule(lr){2-12}
+ & \multirow{3}{*}{Random Forest} & Raw & 0.7412 & 0.2191 & 0.1476 & 0.2640 & 0.2900 & 60.51 & $+41.94$ & 93.95 & 98.93 \\
+ & & Platt & 0.7412 & 0.2191 & 0.0690 & 0.0025 & 0.2900 & 18.56 & $-0.01$ & 14.58 & 22.31 \\
+ & & Isotonic & 0.7408 & 0.2120 & 0.0690 & 0.0031 & 0.2900 & 18.57 & $0.00$ & 14.92 & 22.91 \\
+\cmidrule(lr){2-12}
+ & \multirow{3}{*}{XGBoost (Wtd)} & Raw & \textbf{0.7565} & 0.2457 & 0.1902 & 0.3225 & \textbf{0.3066} & 77.10 & $+58.55$ & 92.27 & 98.73 \\
+ & & Platt & \textbf{0.7565} & 0.2457 & \textbf{0.0678} & 0.0024 & \textbf{0.3066} & \textbf{18.53} & $-0.02$ & 14.55 & 18.96 \\
+ & & Isotonic & 0.7562 & 0.2351 & \textbf{0.0678} & 0.0022 & \textbf{0.3066} & 18.55 & $0.00$ & \textbf{13.31} & 17.18 \\
+\cmidrule(lr){2-12}
+ & \multirow{3}{*}{LightGBM (Wtd)} & Raw & 0.7563 & \textbf{0.2461} & 0.1910 & 0.3237 & 0.3064 & 77.50 & $+58.96$ & 91.98 & 98.71 \\
+ & & Platt & 0.7563 & \textbf{0.2461} & \textbf{0.0678} & 0.0030 & 0.3064 & \textbf{18.53} & $-0.01$ & 14.71 & 18.91 \\
+ & & Isotonic & 0.7558 & 0.2379 & \textbf{0.0678} & 0.0023 & 0.3064 & 18.54 & $0.00$ & 13.49 & 17.12 \\
+\midrule
+\multirow{12}{*}{Taiwan Credit}
+ & \multirow{3}{*}{Logistic Reg.} & Raw & 0.7107 & 0.4926 & 0.2081 & 0.2320 & 0.4998 & 80.32 & $+45.66$ & 96.64 & --- \\
+ & & Platt & 0.7107 & 0.4926 & 0.1472 & 0.0469 & 0.4998 & 33.74 & $-0.91$ & 67.71 & --- \\
+ & & Isotonic & 0.7119 & 0.4722 & 0.1437 & 0.0131 & 0.4998 & 34.65 & $0.00$ & 36.87 & --- \\
+\cmidrule(lr){2-12}
+ & \multirow{3}{*}{Random Forest} & Raw & \textbf{0.7734} & \textbf{0.5514} & 0.1619 & 0.1517 & \textbf{0.5434} & 59.92 & $+25.55$ & 89.39 & --- \\
+ & & Platt & \textbf{0.7734} & \textbf{0.5514} & \textbf{0.1361} & \textbf{0.0098} & \textbf{0.5434} & 34.04 & $-0.32$ & 50.05 & --- \\
+ & & Isotonic & 0.7723 & 0.5315 & 0.1365 & 0.0159 & \textbf{0.5434} & 34.37 & $0.00$ & 46.12 & --- \\
+\cmidrule(lr){2-12}
+ & \multirow{3}{*}{XGBoost (Wtd)} & Raw & 0.7730 & 0.5489 & 0.1743 & 0.1774 & 0.5256 & 65.62 & $+30.89$ & 86.03 & --- \\
+ & & Platt & 0.7730 & 0.5489 & 0.1366 & 0.0109 & 0.5256 & 34.28 & $-0.45$ & 52.24 & --- \\
+ & & Isotonic & 0.7710 & 0.5286 & 0.1375 & 0.0123 & 0.5256 & 34.73 & $0.00$ & 50.61 & --- \\
+\cmidrule(lr){2-12}
+ & \multirow{3}{*}{LightGBM (Wtd)} & Raw & 0.7725 & 0.5498 & 0.1760 & 0.1827 & 0.5369 & 66.54 & $+31.76$ & 87.70 & --- \\
+ & & Platt & 0.7725 & 0.5498 & 0.1366 & 0.0145 & 0.5369 & 34.20 & $-0.57$ & 52.77 & --- \\
+ & & Isotonic & 0.7709 & 0.5298 & 0.1373 & 0.0149 & 0.5369 & 34.77 & $0.00$ & 47.46 & --- \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{0.25em}
+\begin{minipage}{\textwidth}
+\footnotesize \textit{Notes:} All models trained without gender inputs on leak-free $60/20/20$ splits. Break-even APR uses $r_0 = 11.5\%$ and $\lambda = 70\%$, with statutory rationing threshold $r(\hat{p}_i) > 24\%$ ($\hat{p}_i > 13.30\%$). \textit{APR Overchg.} measures mean excess APR assigned to creditworthy borrowers ($y_i=0$) relative to Isotonic-calibrated probabilities.
+\end{minipage}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_p2_1_apr_miscalibration_cost.png}
+\caption{Economic Cost of Miscalibration Under Cost-Sensitive XGBoost Across Home Credit and Taiwan Credit. Left: Share of creditworthy borrowers ($y_i = 0$) artificially rationed above Bangladesh's $24\%$ MRA cap. Right: Mean break-even APR assigned to creditworthy borrowers before and after post-hoc calibration.}
+\label{fig:apr_cost}
+\end{figure}
+
+Table~\ref{tab:cal_apr} and Figure~\ref{fig:apr_cost} expose three central economic insights:
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{Catastrophic Artificial Rationing Under Raw Cost-Sensitive Scoring:} Every single class-weighted model exhibits severe probability inflation prior to calibration. On Home Credit, raw cost-sensitive XGBoost achieves the highest ROC-AUC ($0.7565$) and Default $F_1$ ($0.3066$), yet produces a Brier score of $0.1902$ and ECE of $0.3225$. Plugged directly into Equation~\eqref{eq:breakeven_apr}, those raw scores price creditworthy borrowers at an average APR of $\mathbf{77.10\%}$ (an artificial overcharge of $+58.55$ percentage points) and ration out $\mathbf{92.27\%}$ of all good borrowers---and $\mathbf{98.73\%}$ of thin-file good borrowers---above the $24\%$ MRA ceiling. Raw Logistic Regression ($96.04\%$), Random Forest ($93.95\%$), and LightGBM ($91.98\%$) fail identically.
+    \item \textbf{Post-Hoc Calibration Eliminates Overpricing at Zero Discrimination Cost:} Applying strictly out-of-sample Platt scaling on the validation split preserves ROC-AUC ($0.7565$), PR-AUC ($0.2457$), and Default $F_1$ ($0.3066$) identically because sigmoid rescaling is strictly monotonic, while slashing XGBoost's Brier error by $\mathbf{64.4\%}$ ($0.1902 \to 0.0678$) and ECE by $\mathbf{99.3\%}$ ($0.3225 \to 0.0024$). In economic terms, Platt scaling cuts mean good-borrower APR by $\mathbf{58.57}$ \textbf{percentage points} ($77.10\% \to 18.53\%$), slashing overall good-borrower rationing by $\mathbf{77.72}$ \textbf{pp} ($92.27\% \to 14.55\%$) and thin-file good-borrower rationing by $\mathbf{79.77}$ \textbf{pp} ($98.73\% \to 18.96\%$). Isotonic regression trims rationing slightly further ($13.31\%$ overall; $17.18\%$ thin-file) at a tiny PR-AUC cost ($0.2457 \to 0.2351$) caused by step-function ties.
+    \item \textbf{Cross-Country Replication and Binding Statutory Caps (Taiwan Credit):} On Taiwan Credit, the calibration shock replicates cleanly across all four models: Platt scaling reduces weighted XGBoost Brier error by $21.6\%$ ($0.1743 \to 0.1366$), ECE by $93.9\%$ ($0.1774 \to 0.0109$), mean good-borrower APR by $\mathbf{31.34}$ \textbf{pp} ($65.62\% \to 34.28\%$), and wrongful rationing by $\mathbf{33.79}$ \textbf{pp} ($86.03\% \to 52.24\%$; Isotonic: $50.61\%$). Crucially, however, even perfectly calibrated probabilities leave roughly half of Taiwan's good borrowers priced above $24\%$ (mean good APR $\approx 34.3\%$). Equation~\eqref{eq:pmax} explains why: Taiwan's $22.12\%$ base default rate implies an average portfolio break-even rate of $34.65\%$, well above the $24\%$ ceiling ($p_{\max} = 13.30\%$). Thus, calibration completely resolves \emph{algorithmic} rationing in lower-default consumer pools (Home Credit), whereas in higher-risk revolving pools (Taiwan Credit), a rigid $24\%$ interest ceiling itself becomes the binding constraint on inclusion.
+\end{enumerate}
+
+\subsection{Algorithmic Fairness, Proxy Discrimination, and Age Amplification}
+\label{subsec:res_fairness}
+
+To test whether removing protected demographic variables guarantees fair underwriting, Table~\ref{tab:fairness} audits both classification disparities and break-even APR/rationing gaps under Platt-calibrated XGBoost across Gender and Age groups in both countries.
+
+\begin{table}[H]
+\centering
+\caption{Fairness, Proxy Discrimination, and Break-Even APR Gaps Across Gender and Age (Platt-Calibrated XGBoost)}
+\label{tab:fairness}
+\vspace{0.2em}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lllccccc}
+\toprule
+\textbf{Dataset} & \textbf{Feature Variant} & \textbf{Attribute} & \textbf{$\Delta$DP} & \textbf{$\Delta\text{FRR}_{\text{good}}$} & \textbf{$\Delta$EO} & \textbf{Good APR Gap} & \textbf{Rationing Gap} \\
+ & & & (Appr.) & (Wrongful Rej.) & (Def.\ TPR) & (pp) & $>24\%$ (pp) \\
+\midrule
+\multirow{6}{*}{Home Credit}
+ & Combined (With Gender) & Gender & 0.1252 & 0.1088 & 0.1772 & 2.85 & 10.65 \\
+ & Combined (No Gender)   & Gender & 0.0806 & 0.0659 & 0.1188 & 1.92 & 7.15 \\
+ & Non-Bureau (No Gender) & Gender & 0.1063 & 0.0958 & 0.1356 & 1.70 & 7.90 \\
+\cmidrule(lr){2-8}
+ & Combined (With Gender) & Age Group & 0.2753 & 0.2448 & 0.4310 & 6.43 & 23.95 \\
+ & Combined (No Gender)   & Age Group & 0.2569 & 0.2244 & 0.4471 & 6.30 & 23.92 \\
+ & Non-Bureau (No Gender) & Age Group & \textbf{0.3901} & \textbf{0.3655} & \textbf{0.5768} & \textbf{6.49} & \textbf{28.99} \\
+\midrule
+\multirow{4}{*}{Taiwan Credit}
+ & Combined (With Gender) & Gender & 0.0412 & 0.0445 & 0.0076 & 3.17 & 2.78 \\
+ & Combined (No Gender)   & Gender & 0.0343 & 0.0378 & 0.0139 & 2.18 & 0.12 \\
+\cmidrule(lr){2-8}
+ & Combined (With Gender) & Age Group & 0.1314 & 0.0720 & 0.2708 & 5.88 & 26.44 \\
+ & Combined (No Gender)   & Age Group & 0.0521 & 0.0366 & 0.0745 & 6.17 & 21.16 \\
+\bottomrule
+\end{tabular}%
+}
+\vspace{0.25em}
+\begin{minipage}{0.96\textwidth}
+\footnotesize \textit{Notes:} Gaps denote max--min differences across subgroups ($n \ge 50$). In Home Credit, empirical default rates are $6.99\%$ for women ($n=40{,}561$) vs.\ $10.17\%$ for men ($n=20{,}940$), and $11.30\%$ for age $<30$ ($n=8{,}905$) vs.\ $4.97\%$ for age $60+$ ($n=7{,}188$). In Taiwan Credit, default rates are $21.29\%$ for women ($n=3{,}598$) vs.\ $23.36\%$ for men ($n=2{,}402$).
+\end{minipage}
+\end{table}
+
+Two critical fairness findings emerge from Table~\ref{tab:fairness}:
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{``Fairness Through Unawareness'' Fails Due to Correlated Proxies:} Removing gender from Home Credit reduces the approval-rate gap ($\Delta\text{DP}$) from $12.52$ pp to $8.06$ pp and the good-borrower APR gap from $2.85$ pp to $1.92$ pp---meaning $\mathbf{64.4\%}$ of the approval disparity and $\mathbf{67.4\%}$ of the APR gap survive strictly through correlated proxies such as occupation, income type, and family status (leaving a $7.15$ pp gender rationing gap: $19.32\%$ of good male borrowers vs.\ $12.17\%$ of good female borrowers). On Taiwan Credit, dropping \texttt{SEX} retains $\mathbf{83.3\%}$ of the approval gap ($4.12 \to 3.43$ pp) and $\mathbf{68.8\%}$ of the good-borrower APR gap ($3.17 \to 2.18$ pp), though it narrows the statutory rationing gap sharply from $2.78$ pp down to $0.12$ pp. Consistent with \citet{kleinberg2017inherent}, part of these gaps reflects differing group base default rates ($6.99\%$ vs.\ $10.17\%$ in Home Credit; $21.29\%$ vs.\ $23.36\%$ in Taiwan), proving that dropping a single sensitive column neither achieves demographic parity nor eliminates indirect proxy pricing.
+    \item \textbf{Bureau-Free Models Sharply Amplify Age-Based Exclusion:} The largest fairness shock occurs along the age dimension when bureau scores are removed (\emph{Non-Bureau No Gender} on Home Credit). Without external credit histories, the classifier leans heavily on lifecycle and tenure proxies (\texttt{DAYS\_BIRTH}, \texttt{DAYS\_EMPLOYED}, \texttt{DAYS\_ID\_PUBLISH}, \texttt{DAYS\_LAST\_PHONE\_CHANGE}). Consequently, the good-borrower wrongful rejection gap between young adults ($<30$) and older adults ($60+$) surges from $22.44$ pp under \emph{Combined (No Gender)} to $\mathbf{36.55}$ \textbf{pp} under \emph{Non-Bureau (No Gender)}---wrongfully rejecting $37.32\%$ of creditworthy young borrowers versus just $0.78\%$ of creditworthy $60+$ borrowers, and widening the $24\%$ statutory rationing gap to $\mathbf{28.99}$ \textbf{pp} ($29.38\%$ vs.\ $0.40\%$). For young, first-time entrepreneurs in Dhaka, naive alternative scoring without age-bias auditing risks replacing collateral exclusion with lifecycle exclusion.
+\end{enumerate}
+
+\subsection{Explainability Stability Across Sub-Draws and Architectures}
+\label{subsec:res_shap}
+
+Finally, Figure~\ref{fig:ablation_shap} (right panel) and Table~\ref{tab:shap} audit the structural stability of global TreeSHAP attributions across five independent $80\%$ training sub-draws of cost-sensitive XGBoost and cross-architecture against LightGBM ($n = 2{,}000$ stratified test records).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_p2_2_ablation_and_shap.png}
+\caption{Left: Home Credit ROC-AUC Ablation Across Overall, Thin-File ($\ge 2$ Missing External Scores), and Thick-File Borrowers. Right: Top 12 Global TreeSHAP Predictors for Cost-Sensitive XGBoost (No Gender) with Sub-Draw and Cross-Model Stability.}
+\label{fig:ablation_shap}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Top 12 Global SHAP Feature Attributions and Ranking Stability (Home Credit, Combined No-Gender Model)}
+\label{tab:shap}
+\vspace{0.2em}
+\footnotesize
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{clcc}
+\toprule
+\textbf{Rank} & \textbf{Feature} & \textbf{XGBoost Mean $|\text{SHAP}|$} & \textbf{LightGBM Mean $|\text{SHAP}|$} \\
+\midrule
+1  & \texttt{EXT\_SOURCE\_3} & 0.3932 & 0.3961 \\
+2  & \texttt{EXT\_SOURCE\_2} & 0.3695 & 0.3403 \\
+3  & \texttt{AMT\_GOODS\_PRICE} & 0.2256 & 0.2092 \\
+4  & \texttt{EXT\_SOURCE\_1} & 0.1791 & 0.1976 \\
+5  & \texttt{AMT\_CREDIT} & 0.1685 & 0.1788 \\
+6  & \texttt{DAYS\_EMPLOYED} & 0.1231 & 0.1176 \\
+7  & \texttt{AMT\_ANNUITY} & 0.1143 & 0.1095 \\
+8  & \texttt{DAYS\_BIRTH} & 0.0885 & 0.0935 \\
+9  & \texttt{NAME\_EDUCATION\_TYPE\_Higher\_education} & 0.0876 & 0.0995 \\
+10 & \texttt{DAYS\_ID\_PUBLISH} & 0.0642 & 0.0669 \\
+11 & \texttt{DAYS\_LAST\_PHONE\_CHANGE} & 0.0511 & 0.0482 \\
+12 & \texttt{NAME\_FAMILY\_STATUS\_Married} & 0.0510 & 0.0499 \\
+\midrule
+\multicolumn{4}{l}{\textbf{5-Subsample XGBoost Mean Pairwise Stability:} Spearman $\rho = \mathbf{0.9649}$ \quad|\quad Top-10 Jaccard $= \mathbf{1.0000}$} \\
+\multicolumn{4}{l}{\textbf{Cross-Model Stability (XGBoost vs.\ LightGBM):} Spearman $\rho = \mathbf{0.9868}$ \quad|\quad Top-10 Jaccard $= \mathbf{1.0000}$} \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+The explanation audit yields two practical conclusions. First, global attributions are remarkably robust: across five independent $80\%$ training perturbations, XGBoost achieves a mean pairwise Spearman correlation of $\mathbf{\rho = 0.9649}$ and a perfect $\mathbf{1.0000}$ Top-10 Jaccard overlap; across distinct tree-boosting engines (XGBoost vs.\ LightGBM), agreement climbs to $\mathbf{\rho = 0.9868}$ with identical Top-10 features ($\text{Jaccard} = 1.0000$). Second, alongside external bureau scores, the highest-impact non-bureau predictors reflect \textbf{loan-to-goods structure} (\texttt{AMT\_GOODS\_PRICE}, \texttt{AMT\_CREDIT}, \texttt{AMT\_ANNUITY}), \textbf{temporal stability} (\texttt{DAYS\_EMPLOYED}, \texttt{DAYS\_BIRTH}, \texttt{DAYS\_ID\_PUBLISH}, \texttt{DAYS\_LAST\_\allowbreak PHONE\_CHANGE}), and \textbf{human capital} (\texttt{NAME\_EDUCATION\_\allowbreak TYPE\_Higher\_education})---directly explaining both why non-bureau features carry strong standalone signal for thin-file applicants and why bureau-free models inadvertently penalize younger borrowers who have accumulated shorter employment, ID, and phone tenures.
+\section{Policy and Privacy-Preserving Architecture for Bangladesh}
+\label{sec:policy}
+
+Synthesizing our Bangladesh micro-econometrics (Section~\ref{sec:bgd}) with our two-country calibration, pricing, and fairness experiments (Section~\ref{sec:results}) points toward four concrete architectural and regulatory reforms for bridging credit invisibility without compromising borrower welfare or financial privacy.
+
+\subsection{Mandate Out-of-Sample Calibration Audits Before Algorithmic Pricing}
+\label{subsec:pol_cal}
+
+Our break-even pricing simulations demonstrate that evaluating credit models solely by ROC-AUC or Default $F_1$ is economically dangerous. Because class-weighted gradient boosting shifts predicted risk scores sharply upward, deploying uncalibrated scores under Bangladesh's $24\%$ MRA cap rations out $92.27\%$ of creditworthy borrowers on Home Credit ($98.73\%$ among thin-file good borrowers) and $86.03\%$ on Taiwan Credit---imposing artificial APR overcharges of $+58.55$ and $+30.89$ percentage points, respectively. Yet strictly out-of-sample Platt scaling eliminates $99.3\%$ of ECE on Home Credit ($0.3225 \to 0.0024$) and $93.9\%$ on Taiwan Credit ($0.1774 \to 0.0109$) at zero discrimination cost.
+
+\textbf{Recommendation:} Bangladesh Bank and the Microcredit Regulatory Authority (MRA) should require any scheduled bank, licensed NGO-MFI, or digital nano-lender deploying machine-learning underwriting to submit validation-split Brier scores, $10$-bin ECE metrics, and reliability curves alongside ROC-AUC, and verify that post-hoc calibration (Platt or Isotonic scaling) is recalibrated periodically against realized portfolio defaults before probabilities enter interest-rate or cut-off schedules.
+
+\subsection{Bridge the Urban MFS-to-Credit Disconnect via Consent-Based, Data-Minimizing APIs}
+\label{subsec:pol_privacy}
+
+Global Findex 2025 microdata reveals two interlocking constraints in Bangladesh: (i) urban borrowers suffer a $-12.29$ percentage-point formal-credit penalty ($p = 0.0001$) and MFS ownership produces zero marginal gain in formal borrowing ($-0.16$ pp, $p = 0.9684$) despite $52.25\%$ of urban adults being mobile-connected credit-invisible borrowers; yet (ii) $35.17\%$ of MFS users have been solicited for PINs, $23.14\%$ have sent funds to wrong numbers, and fewer than half ($47.86\%$) lock their handsets with a PIN. Simultaneously, the late-2026 controversy surrounding Bangladesh Bank's directive granting NTMC access to MFS customer data highlights acute institutional fragility around centralized financial surveillance \citep{tbs2026ntmc,prothomalo2026ntmc}.
+
+\textbf{Recommendation:} Rather than pooling raw MFS transaction ledgers into a centralized national database---which creates single-point breach exposure and chills user trust under Section~13 of the Payment and Settlement Systems Act 2024---regulators should establish an \emph{opt-in, consent-based Account Aggregator / Open-Finance API} governed by strict data minimization:
+\begin{itemize}[leftmargin=1.5em, itemsep=0.2em]
+    \item \textbf{Aggregated Feature Summaries, Not Raw Counterparty Logs:} MFS providers (e.g., bKash, Nagad, Rocket) should transmit only borrower-authorized, privacy-preserving summary vectors (such as 6-month cash-in regularity, utility-payment consistency, and transaction-velocity variance) to regulated lenders, keeping raw peer-to-peer counterparty identities and message metadata inside the MFS perimeter.
+    \item \textbf{Voice-First Consent and Fraud Safeguards:} Because only $49.28\%$ of Bangladeshi mobile owners read SMS reliably (\texttt{con14}) and $35.17\%$ face PIN solicitation (\texttt{fin13e}), borrower data-sharing consent must use Bangla interactive voice response (IVR) confirmation with revocable time-bound tokens and zero-PIN-sharing guarantees.
+\end{itemize}
+
+\subsection{Align Statutory Interest Ceilings With Digital Servicing Economics}
+\label{subsec:pol_caps}
+
+Equation~\eqref{eq:pmax} exposes a structural reality that neither banks nor policymakers can ignore: at a $11.5\%$ funding-plus-servicing floor ($r_0$) and $70\%$ unsecured LGD, a rigid $24\%$ statutory cap permits lending only to borrowers with true default probabilities $\le 13.30\%$. In low-default portfolios such as Home Credit ($8.07\%$ base default), calibrated scoring prices creditworthy borrowers at an average APR of $18.53\%$---comfortably below $24\%$, enabling roughly $85\%$--$87\%$ inclusion. In higher-risk revolving portfolios such as Taiwan Credit ($22.12\%$ base default), however, even perfectly calibrated probabilities yield a $34.28\%$ mean break-even APR and leave over $50\%$ of good borrowers rationed out by the cap itself.
+
+In Bangladesh, traditional NGO-MFIs spend roughly $10$ percentage points of their $24\%$ ceiling on physical weekly field collection \citep{mra2023stats}. Digitizing urban disbursement and repayment over existing MFS rails lowers servicing overhead $r_0$, directly raising the admissible risk threshold $p_{\max} = (\bar{r} - r_0)/(\lambda + \bar{r})$ and expanding formal credit to thin-file urban micro-entrepreneurs \emph{without} lifting statutory borrower protections. For higher-risk first-time borrowers who remain above $p_{\max}$, tiered small-ticket starter loans (graduated credit limits) or targeted Bangladesh Bank credit-guarantee facilities that reduce effective lender LGD ($\lambda$) offer cleaner inclusion than abandoning interest caps altogether.
+
+\subsection{Audit Proxy Bias, Lifecycle Penalties, and Adverse-Action Explanations}
+\label{subsec:pol_fair}
+
+Our fairness audit proves that dropping gender alone is insufficient: $64.4\%$ to $83.3\%$ of gender approval gaps and $67.4\%$ to $68.8\%$ of gender APR gaps persist through correlated covariates. Even more urgently for developing economies with young labor forces, removing formal bureau scores causes wrongful rejection of creditworthy young adults ($<30$) to surge to $37.32\%$ (a $36.55$ pp gap relative to $60+$ borrowers) because non-bureau models weight tenure-linked features heavily. Furthermore, women in Bangladesh face a $24.70$ percentage-point gap in own-name SIM registration ($49.30\%$ vs.\ $74.00\%$).
+
+\textbf{Recommendation:} Lenders deploying alternative scoring should be required to (i) conduct pre-deployment subgroup audits across both gender and age brackets (measuring wrongful rejection and APR gaps, not just overall AUC), (ii) pair tenure-heavy features with short-horizon behavioral cash-flow features so creditworthy young entrepreneurs are not structurally penalized for age alone, (iii) support household-verified or e-KYC secondary digital onboarding pathways so women without own-name SIMs are not locked out of alternative scoring, and (iv) leverage stable TreeSHAP attributions (verified here at $\rho = 0.9649$ across sub-draws and $\rho = 0.9868$ across XGBoost/LightGBM) to deliver clear, actionable adverse-action reasons to declined applicants.
+
+\section{Methodological Limitations and Threats to Validity}
+\label{sec:limits}
+
+A rigorous empirical study must state clearly what its data can and cannot establish. Five limitations qualify our findings and define priorities for future research:
+\begin{enumerate}[leftmargin=1.5em, itemsep=0.25em]
+    \item \textbf{Cross-Domain Data Bridge:} No publicly available dataset currently links individual Bangladeshi MFS transaction logs to verified loan default outcomes. Consequently, Section~\ref{sec:bgd} establishes real credit invisibility, urban exclusion, and digital-security frictions directly on Bangladeshi adults ($N = 1{,}000$), whereas Section~\ref{sec:results} tests calibration, thin-file ablation, and fairness on international loan portfolios (Home Credit and Taiwan Credit) evaluated under Bangladesh's break-even pricing parameters. While the statistical mechanisms---convex APR amplification of miscalibration, thin-file proxy lift, and proxy discrimination---are mathematically general, exact APR magnitudes on live Dhaka MFS portfolios must be validated with local lender repayment logs under formal institutional data-sharing agreements.
+    \item \textbf{Cross-Sectional Survey Identification:} The Global Findex 2025 Bangladesh microdata is a single cross-section ($N = 1{,}000$). Our survey-weighted logit AMEs (Table~\ref{tab:bgd_ame}) document robust conditional associations rather than causal treatment effects; unobservable traits such as entrepreneurial risk tolerance or informal social collateral could correlate jointly with urban residence, MFS adoption, and borrowing channel choice.
+    \item \textbf{Static One-Period Pricing Abstraction:} Equation~\eqref{eq:breakeven_apr} models competitive, zero-profit, one-period risk-neutral pricing with constant LGD ($\lambda = 0.70$) and constant servicing cost ($r_0 = 11.5\%$). Real credit markets exhibit endogenous interest-rate elasticity of default (adverse selection and moral hazard as in \citealp{stiglitz1981credit}), multi-period installment compounding, and heterogeneous recovery rates across loan sizes and sectors. Incorporating structural demand elasticity would likely amplify, rather than diminish, the rationing damage of raw miscalibrated scores.
+    \item \textbf{Thin-File Definition and Missingness Mechanism:} On Home Credit, thin-file status is proxied by missingness across \texttt{EXT\_SOURCE\_1/2/3}. If bureau-score missingness is itself informative of borrower risk (Missing Not at Random), tree-based models can extract implicit missingness signals even inside \emph{Conventional Only} baselines; conversely, completely unbanked urban borrowers in Dhaka possess zero bureau records of any kind.
+    \item \textbf{Diagnostic vs.\ In-Processing Fairness:} Section~\ref{subsec:res_fairness} audits baseline fairness and data-minimization trade-offs without implementing post-processing equalized-odds constraints or adversarial debiasing. Quantifying the exact Pareto frontier between group-specific threshold adjustments, regulatory non-discrimination rules (disparate treatment vs.\ disparate impact), and lender solvency remains an important next step.
+\end{enumerate}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Credit invisibility is often framed as a pure data-scarcity problem---solved as soon as lenders replace formal credit bureaus with machine learning on mobile-phone or behavioral proxies. The evidence assembled in this paper demonstrates that reality is far more nuanced, and economically far more consequential.
+
+Using nationally representative World Bank Global Findex 2025 microdata for Bangladesh ($N = 1{,}000$), we first showed that digital connectivity is no longer the primary bottleneck: $82.39\%$ of adults own a mobile phone and $89.29\%$ hold a foundational ID, yet $48.37\%$ remain mobile-connected credit-invisible borrowers ($37.86\%$ fully KYC-ready). Rather than closing this divide automatically, Bangladesh's current financial architecture exhibits an \emph{urban credit-invisibility paradox} (urban borrowers face a $-12.29$ percentage-point formal-credit penalty, $p = 0.0001$) and an \emph{MFS-to-credit disconnect} (mobile money ownership carries a statistically zero $-0.16$ pp effect on formal borrowing, $p = 0.9684$), set against widespread PIN phishing ($35.17\%$ of MFS users) and low device-security coverage ($47.86\%$).
+
+Embedding leak-free machine learning models across Home Credit ($N = 307{,}511$) and Taiwan Credit ($N = 30{,}000$) into a Bangladesh-calibrated break-even lending model then revealed why algorithmic design choices matter economically. Non-bureau proxies deliver genuine inclusion gains---outperforming conventional bureau records by $+0.0414$ ROC-AUC for thin-file borrowers and lifting combined thin-file discrimination by $+0.0627$ ($p < 0.0001$, $2.80\times$ the thick-file gain). Yet without post-hoc probability calibration, cost-sensitive gradient boosting creates devastating artificial credit rationing, pricing creditworthy borrowers at $77.10\%$ mean APR on Home Credit and rationing out $92.27\%$ of good borrowers ($98.73\%$ among thin-file good borrowers) above Bangladesh's $24\%$ MRA cap. Validation-split Platt scaling cuts Brier error by $64.4\%$, eliminates $58.57$ percentage points of artificial APR overcharge, and slashes wrongful rationing to $14.55\%$ ($13.31\%$ under Isotonic scaling) at zero cost to ROC-AUC---while cross-country validation on Taiwan Credit distinguishes algorithmic miscalibration from structurally binding statutory ceilings. Finally, our fairness and SHAP audits confirm that while TreeSHAP explanations are highly stable ($\rho = 0.9649$--$0.9868$), deleting gender alone leaves two-thirds or more of APR disparities intact through proxies, and bureau-free scoring sharply penalizes young creditworthy borrowers.
+
+Taken together, these findings define a clear path from prototype to real-world financial inclusion: alternative credit scoring can expand formal opportunity for the millions of credit-invisible households in Dhaka and across the Global South only when predictive models are paired with rigorous probability calibration, realistic regulatory pricing mechanics, active age-and-gender proxy audits, and consent-based, privacy-preserving digital infrastructure.
+
+\newpage
+\begin{thebibliography}{99}
+\setlength{\itemsep}{4pt}
+
+\bibitem[Abdullah(2026)]{prothomalo2026ntmc}
+Abdullah, S. (2026, December 20). Government to monitor mobile financial transactions too. \textit{Prothom Alo}. \url{https://en.prothomalo.com/business/crnpg2crhu}
+
+\bibitem[Banerjee et~al.(2015)]{banerjee2015miracle}
+Banerjee, A., Duflo, E., Glennerster, R., \& Kinnan, C. (2015). The miracle of microfinance? Evidence from a randomized evaluation. \textit{American Economic Journal: Applied Economics}, 7(1), 22--53. \url{https://doi.org/10.1257/app.20130533}
+
+\bibitem[Bangladesh Bank(2026)]{bangladeshbank2026rates}
+Bangladesh Bank. (2026). \textit{Scheduled Banks Weighted Average Interest Rates on Deposits and Advances (Monthly Series, October--November 2026)}. Statistics Department, Bangladesh Bank, Dhaka. \url{https://www.bb.org.bd/en/index.php/econdata/intrate}
+
+\bibitem[Berg et~al.(2020)]{berg2020rise}
+Berg, T., Burg, V., Gombovi\'{c}, A., \& Puri, M. (2020). On the rise of FinTechs: Credit scoring using digital footprints. \textit{The Review of Financial Studies}, 33(7), 2845--2897. \url{https://doi.org/10.1093/rfs/hhz099}
+
+\bibitem[Bj\"{o}rkegren \& Grissen(2020)]{bjorkegren2020behavior}
+Bj\"{o}rkegren, D., \& Grissen, D. (2020). Behavior revealed in mobile phone usage predicts credit repayment. \textit{The World Bank Economic Review}, 34(3), 618--634. \url{https://doi.org/10.1093/wber/lhz006}
+
+\bibitem[Brier(1950)]{brier1950verification}
+Brier, G.~W. (1950). Verification of forecasts expressed in terms of probability. \textit{Monthly Weather Review}, 78(1), 1--3.
+
+\bibitem[Chawla et~al.(2002)]{chawla2002smote}
+Chawla, N.~V., Bowyer, K.~W., Hall, L.~O., \& Kegelmeyer, W.~P. (2002). SMOTE: Synthetic minority over-sampling technique. \textit{Journal of Artificial Intelligence Research}, 16, 321--357. \url{https://doi.org/10.1613/jair.953}
+
+\bibitem[Chen \& Guestrin(2016)]{chen2016xgboost}
+Chen, T., \& Guestrin, C. (2016). XGBoost: A scalable tree boosting system. In \textit{Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining} (pp.\ 785--794). ACM. \url{https://doi.org/10.1145/2939672.2939785}
+
+\bibitem[Fuster et~al.(2022)]{fuster2022predictably}
+Fuster, A., Goldsmith-Pinkham, P., Ramadorai, T., \& Walther, A. (2022). Predictably unequal? The effects of machine learning on credit markets. \textit{The Journal of Finance}, 77(1), 5--47. \url{https://doi.org/10.1111/jofi.13090}
+
+\bibitem[Ke et~al.(2017)]{ke2017lightgbm}
+Ke, G., Meng, Q., Finley, T., Wang, T., Chen, W., Ma, W., Ye, Q., \& Liu, T.-Y. (2017). LightGBM: A highly efficient gradient boosting decision tree. In \textit{Advances in Neural Information Processing Systems (NeurIPS)}, 30, 3146--3154.
+
+\bibitem[Kleinberg et~al.(2017)]{kleinberg2017inherent}
+Kleinberg, J., Mullainathan, S., \& Raghavan, M. (2017). Inherent trade-offs in the fair determination of risk scores. In \textit{8th Innovations in Theoretical Computer Science Conference (ITCS 2017)}, LIPIcs Vol.\ 67 (pp.\ 43:1--43:23). \url{https://doi.org/10.4230/LIPIcs.ITCS.2017.43}
+
+\bibitem[Lundberg \& Lee(2017)]{lundberg2017unified}
+Lundberg, S.~M., \& Lee, S.-I. (2017). A unified approach to interpreting model predictions. In \textit{Advances in Neural Information Processing Systems (NeurIPS)}, 30, 4765--4774.
+
+\bibitem[Microcredit Regulatory Authority(2023)]{mra2023stats}
+Microcredit Regulatory Authority (MRA). (2023). \textit{MRA Circular No.\ 50 (Maximum 24\% Declining-Balance Interest Rate Cap) and NGO-MFIs in Bangladesh: Statistical Overview}. Government of the People's Republic of Bangladesh, Dhaka.
+
+\bibitem[Niculescu-Mizil \& Caruana(2005)]{niculescu2005predicting}
+Niculescu-Mizil, A., \& Caruana, R. (2005). Predicting good probabilities with supervised learning. In \textit{Proceedings of the 22nd International Conference on Machine Learning (ICML)} (pp.\ 625--632). ACM. \url{https://doi.org/10.1145/1102351.1102430}
+
+\bibitem[Platt(1999)]{platt1999probabilistic}
+Platt, J. (1999). Probabilistic outputs for support vector machines and comparisons to regularized likelihood methods. In A.~J. Smola, P.~Bartlett, B.~Sch\"{o}lkopf, \& D.~Schuurmans (Eds.), \textit{Advances in Large Margin Classifiers} (pp.\ 61--74). MIT Press.
+
+\bibitem[Saad(2026)]{tbs2026ntmc}
+Saad, A.~S.~M. (2026, December 21). Bangladesh Bank opens MFS customer, transaction data to NTMC. \textit{The Business Standard}. \url{https://www.tbsnews.net/economy/banking/bangladesh-bank-opens-mfs-customer-transaction-data-ntmc-1639131}
+
+\bibitem[Stiglitz \& Weiss(1981)]{stiglitz1981credit}
+Stiglitz, J.~E., \& Weiss, A. (1981). Credit rationing in markets with imperfect information. \textit{American Economic Review}, 71(3), 393--410.
+
+\bibitem[World Bank(2025)]{worldbank2025findex}
+World Bank Development Research Group. (2025). \textit{The Global Findex Database 2025: Connectivity and Financial Inclusion in the Digital Economy --- Bangladesh Microdata} [Dataset, Ref.\ \texttt{BGD\_2024\_FINDEX\_v02\_M}]. World Bank, Washington, DC. \url{https://doi.org/10.48529/n6gt-g858} (Accompanying report: Klapper, L., Singer, D., Starita, L., \& Norris, A., 2025, \url{https://doi.org/10.1596/978-1-4648-2204-9}).
+
+\bibitem[Yeh \& Lien(2009)]{yeh2009comparisons}
+Yeh, I.-C., \& Lien, C.-H. (2009). The comparisons of data mining techniques for the predictive accuracy of probability of default of credit card clients. \textit{Expert Systems with Applications}, 36(2), 2473--2480. (Dataset archived at UCI Machine Learning Repository, \url{https://doi.org/10.24432/C55S3H}).
+
+\bibitem[Zadrozny \& Elkan(2002)]{zadrozny2002transforming}
+Zadrozny, B., \& Elkan, C. (2002). Transforming classifier scores into accurate multiclass probability estimates. In \textit{Proceedings of the Eighth ACM SIGKDD International Conference on Knowledge Discovery and Data Mining} (pp.\ 694--699). ACM. \url{https://doi.org/10.1145/775047.775151}
+
+\end{thebibliography}
+
+\end{document}
